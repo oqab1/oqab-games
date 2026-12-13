@@ -755,7 +755,17 @@ window.U8WHY = {
     }
   }
 
+  /* A page restored from the back-forward cache must never show an old board or an
+     ended session: it always comes back to the setup screen. */
+  function showSetupFresh(){
+    S.over=false; S.awaiting=false;
+    var m=$('modal'); if(m) m.hidden=true;
+    $('end').hidden=true; $('game').hidden=true; $('setup').hidden=false;
+    renderNames();
+  }
+  window.addEventListener('pageshow', function(e){ if(e.persisted) showSetupFresh(); });
   initSetup();
+  showSetupFresh();
 })();
 </script>
 </body>
