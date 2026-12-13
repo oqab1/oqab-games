@@ -348,7 +348,7 @@ function confetti(){const e=['🎉','⭐','🎊','✨','🏆'];let h='';for(let 
 
 /* nav */
 function renderNav(){
-  $('#nav').innerHTML='<button class="brand" data-act="home">Oqab Practice</button><button data-act="home">Sets</button><a class="navhome" href="make-your-own-quiz.html" title="Paste your own questions and play them">Make your own quiz</a><a class="navhome" href="https://oqab1.github.io/" title="Mr. Ahmed Oqab home">Home</a>'+(unlocked?'<button data-act="new">New set</button><button data-act="import">Import</button>':'')+'<span class="sp"></span>'+
+  $('#nav').innerHTML='<button class="brand" data-act="home">Oqab Practice</button><button data-act="home">Sets</button><a class="navhome" href="make-your-own-quiz.html" title="Paste your own questions and play them">Make your own quiz</a><a class="navhome" href="team-vocab-unit8.html" title="Unit 8 words 1-10: 30-question team game">Unit 8 team game</a><a class="navhome" href="https://oqab1.github.io/" title="Mr. Ahmed Oqab home">Home</a>'+(unlocked?'<button data-act="new">New set</button><button data-act="import">Import</button>':'')+'<span class="sp"></span>'+
   '<button class="tool" data-act="scale" data-d="-0.1" title="Smaller text">A−</button><button class="tool" data-act="scale" data-d="0.1" title="Bigger text">A+</button>'+
   '<button class="tool '+(settings.sound?'on':'off')+'" data-act="sound" title="Sound on/off">'+(settings.sound?'🔊 Sound ON':'🔇 Sound OFF')+'</button><button class="tool" data-act="dark" title="Dark mode">'+(settings.dark?'☀️ Light':'🌙 Dark')+'</button><button class="tool" data-act="full" title="Full screen">⛶</button>'+('<button class="tool'+(unlocked?' on':'')+'" data-act="lock" title="Teacher panel" aria-label="Teacher panel">⚙️</button>');
   navCompact();
