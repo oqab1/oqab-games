@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unit 8 words 1-10 · Team game | Oqab Practice</title>
+<meta name="description" content="A 30-question team game on the first ten words of Unit 8. Advanced, 15 points, power-ups, up to 10 teams.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bree+Serif&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#2b2b2b;--red:#f5513e;--pink:#ee3a72;--purple:#7c3fc4;--blue:#1a6fbf;--teal:#1a9fb7;--green:#2fb36a;--gold:#fbb040;--yellow:#ffc800;--panel:#242738;--line:#3a3f55}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{font-family:"Bree Serif",Georgia,serif;color:#eee;background:#1b1d2a radial-gradient(circle at 20px 20px,#242738 2px,transparent 3px) 0 0/40px 40px;line-height:1.5}
+.wrap{max-width:980px;margin:0 auto;padding:14px 14px 40px}
+.topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.topbar h1{font-size:1.35rem;margin:0;flex:1 1 auto;min-width:200px}
+.b{font-family:inherit;font-size:1rem;border-radius:.6rem;border:1px solid var(--line);background:var(--panel);color:#eee;padding:.55rem .9rem;min-height:44px;cursor:pointer}
+.b:hover{background:#2e3247}
+.b.primary{background:var(--green);border-color:#2a9d5f;color:#05230f;font-weight:700}
+.b.gold{background:var(--gold);border-color:#d9942a;color:#2b1c00;font-weight:700}
+.b.dark{background:#141726}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:1rem;padding:16px;margin-bottom:14px;box-shadow:0 6px 22px rgba(0,0,0,.28)}
+h2{font-size:1.15rem;margin:0 0 .6rem}
+.muted{color:#a9b0c7}
+.small{font-size:.86rem}
+label{display:block;margin:.5rem 0 .2rem;font-size:.92rem;color:#c8cee0}
+input[type=text],select{width:100%;font-family:inherit;font-size:1rem;padding:.55rem .7rem;border-radius:.5rem;border:1px solid var(--line);background:#1b1e2d;color:#eee;min-height:44px}
+.teamgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-top:10px}
+.teamcard{display:flex;align-items:center;gap:10px;background:#1f2233;border:1px solid var(--line);border-radius:.7rem;padding:8px}
+.dot{width:18px;height:18px;border-radius:50%;flex:none}
+.scores{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:12px}
+.score{background:#1f2233;border:1px solid var(--line);border-left:6px solid var(--gold);border-radius:.7rem;padding:8px 10px}
+.score .nm{font-size:.9rem;color:#c8cee0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.score .pt{font-size:1.35rem;font-weight:700}
+.score.turn{outline:2px solid var(--yellow);outline-offset:2px}
+.score.neg .pt{color:#ff9b8f}
+.qhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tag{display:inline-block;background:#151827;border:1px solid var(--line);border-radius:2rem;padding:.2rem .7rem;font-size:.82rem;color:#c8cee0}
+.tag.hot{background:var(--purple);border-color:#6a35ab;color:#fff}
+.sentence{font-size:1.25rem;margin:.4rem 0 1rem}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.opts{grid-template-columns:1fr}.sentence{font-size:1.12rem}}
+.opt{display:flex;align-items:center;gap:10px;text-align:left;font-family:inherit;font-size:1.05rem;padding:.7rem .8rem;border-radius:.7rem;border:1px solid var(--line);background:#1f2233;color:#eee;cursor:pointer;min-height:52px}
+.opt:hover:not(:disabled){background:#2a2e44}
+.opt .ltr{width:30px;height:30px;flex:none;border-radius:.45rem;background:#151827;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:700}
+.opt.right{background:#1d3b2a;border-color:var(--green)}
+.opt.wrong{background:#3d1f22;border-color:var(--red)}
+.opt.dim{opacity:.55}
+.opt:disabled{cursor:default}
+.fb{margin-top:12px;border-radius:.7rem;padding:12px;border:1px solid var(--line);background:#1b1e2d}
+.fb h3{margin:0 0 .35rem;font-size:1.02rem}
+.fb.right{border-color:var(--green)}
+.fb.wrong{border-color:var(--red)}
+.modal{position:fixed;inset:0;background:rgba(6,8,18,.78);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal[hidden]{display:none}
+.mcard{background:var(--panel);border:1px solid var(--line);border-radius:1rem;max-width:520px;width:100%;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.mcard h2{font-size:1.25rem}
+.picks{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.picks.one{grid-template-columns:1fr}
+.pick{font-family:inherit;font-size:1rem;padding:.65rem .7rem;border-radius:.6rem;border:1px solid var(--line);background:#1f2233;color:#eee;cursor:pointer;min-height:46px;text-align:left}
+.pick:hover{background:#2a2e44}
+.pick.sel{outline:2px solid var(--yellow)}
+.end{text-align:center;padding:22px}
+.end h2{font-size:1.6rem}
+.rank{display:flex;justify-content:space-between;gap:10px;padding:.5rem .2rem;border-bottom:1px solid var(--line)}
+.rank b{font-size:1.1rem}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <h1>Unit 8 · words 1–10 · Team game</h1>
+    <button class="b dark" id="btn-sound" type="button" aria-pressed="true">Sound: on</button>
+    <button class="b dark" id="btn-home" type="button">Sets</button>
+  </div>
+
+  <section id="setup">
+    <div class="panel">
+      <h2>Set up the teams</h2>
+      <p class="muted small">30 questions on the first ten words of Unit 8. Advanced: +15 for a right answer, −15 for a wrong one. A team can go below zero.</p>
+      <label for="teamcount">How many teams?</label>
+      <select id="teamcount"></select>
+      <div class="teamgrid" id="names"></div>
+      <p style="margin-top:14px"><button class="b primary" id="btn-start" type="button">Start the game</button></p>
+    </div>
+  </section>
+
+  <section id="game" hidden>
+    <div class="scores" id="scores"></div>
+    <div class="panel">
+      <div class="qhead">
+        <span class="tag" id="qcount">Question 1 of 30</span>
+        <span class="tag" id="stage">Advanced · 15 points</span>
+        <span class="tag hot" id="turn">Team 1</span>
+        <span style="flex:1"></span>
+        <button class="b dark" id="btn-end" type="button">End game</button>
+      </div>
+      <p class="sentence" id="sentence"></p>
+      <div class="opts" id="opts"></div>
+      <div class="fb" id="fb" hidden></div>
+      <p style="margin-top:12px"><button class="b primary" id="btn-next" type="button" hidden>Next question →</button></p>
+    </div>
+  </section>
+
+  <section id="end" hidden>
+    <div class="panel end">
+      <h2 id="end-title">Final scores</h2>
+      <div id="ranking"></div>
+      <p style="margin-top:16px"><button class="b primary" id="btn-again" type="button">Play again</button></p>
+    </div>
+  </section>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="mcard" id="mcard"></div>
+</div>
+
+<script>
+/* Unit 8 words 1-10, team game bank: 30 advanced context-clue items.
+   Every option is one of the ten approved words and all four share the part of
+   speech the blank needs. Adjectives: abnormal, disputatious, insubordinate, legible. Verbs: capsize, decrease, evict, flourish. */
+window.U8Q = [
+ {
+  "w": "abnormal",
+  "pos": "adj",
+  "s": "The doctor said the result was ______, not normal at all, so he ordered more tests.",
+  "clue": "The contrast with “not normal” and the result (“more tests”) point to it.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "abnormal",
+  "pos": "adj",
+  "s": "It is ______ for the shop to stay open at midnight, since it usually closes at six.",
+  "clue": "“Usually closes at six” is the contrast that shows this is not normal.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "abnormal",
+  "pos": "adj",
+  "s": "The machine made an ______ noise that it had never made before, so we called the repairman.",
+  "clue": "The strange new noise and the repairman are the result clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "abnormal",
+  "pos": "adj",
+  "s": "His temperature was ______ for a healthy child, so the nurse wrote it down and called the doctor.",
+  "clue": "The contrast with “healthy” and the nurse’s reaction are the clues.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "disputatious",
+  "pos": "adj",
+  "s": "The ______ boy argued with everyone at the table and would not let any answer pass.",
+  "clue": "“Argued with everyone” is the example clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "disputatious",
+  "pos": "adj",
+  "s": "He is so ______ that he turns every game into an argument about the rules.",
+  "clue": "Turning every game into an argument is the result clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "disputatious",
+  "pos": "adj",
+  "s": "Our neighbour is a ______ man who disagrees with every plan the street suggests.",
+  "clue": "“Disagrees with every plan” is the example clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "disputatious",
+  "pos": "adj",
+  "s": "The meeting was long because the ______ member questioned every sentence in the plan.",
+  "clue": "Questioning every sentence is the example clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "insubordinate",
+  "pos": "adj",
+  "s": "The soldier was punished for being ______ when he refused to obey his officer’s order.",
+  "clue": "Refusing an order and the punishment are the clues.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "insubordinate",
+  "pos": "adj",
+  "s": "The ______ student refused to follow the school rule even after two warnings.",
+  "clue": "“Refused to follow the rule” is the example clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "insubordinate",
+  "pos": "adj",
+  "s": "He was called ______ because he would not obey the coach and walked off the field.",
+  "clue": "“Would not obey the coach” is the example clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "insubordinate",
+  "pos": "adj",
+  "s": "The ______ worker ignored the manager’s instructions twice and was sent home.",
+  "clue": "Ignoring instructions twice is the example clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "legible",
+  "pos": "adj",
+  "s": "Write clearly so your handwriting is ______ and everyone can read it.",
+  "clue": "“So everyone can read it” is the purpose clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "legible",
+  "pos": "adj",
+  "s": "The note was not ______ because the ink ran, and nobody could read it.",
+  "clue": "The runny ink and “nobody could read it” are the result clues.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "legible",
+  "pos": "adj",
+  "s": "Please print your name in ______ letters that are clear and easy to read.",
+  "clue": "“Clear and easy to read” is the synonym clue.",
+  "o": [
+   "abnormal",
+   "disputatious",
+   "insubordinate",
+   "legible"
+  ]
+ },
+ {
+  "w": "capsize",
+  "pos": "verb",
+  "s": "The small boat began to ______, turning over in the water as the wind grew strong.",
+  "clue": "“Turning over in the water” is the synonym clue.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "capsize",
+  "pos": "verb",
+  "s": "If everyone stands on one side, the canoe will ______ and we will all be in the water.",
+  "clue": "The result clause “we will all be in the water” explains it.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "capsize",
+  "pos": "verb",
+  "s": "The storm was so strong that it could ______ the little fishing boat, and the waves washed over it.",
+  "clue": "“Waves washed over it” is the example clue.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "capsize",
+  "pos": "verb",
+  "s": "The ferry did not ______ only because the captain turned it into the waves at the last second.",
+  "clue": "The captain’s action to avoid turning over is the clue.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "decrease",
+  "pos": "verb",
+  "s": "The number of students began to ______ after the holiday; it used to be forty and now it is twenty.",
+  "clue": "The contrast “used to be forty, now twenty” shows it went down.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "decrease",
+  "pos": "verb",
+  "s": "If you eat less sugar and walk every day, your weight may ______.",
+  "clue": "Cause and result: less sugar and walking make weight go down.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "decrease",
+  "pos": "verb",
+  "s": "The shop hopes prices will ______ before the festival, so everything will be cheaper.",
+  "clue": "“So everything will be cheaper” is the result clue.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "decrease",
+  "pos": "verb",
+  "s": "Water in the bottle will ______ if you leave it open in the sun all day.",
+  "clue": "The open bottle in the sun is the cause clue.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "evict",
+  "pos": "verb",
+  "s": "The landlord will ______ the family, making them leave the flat, because they have not paid the rent.",
+  "clue": "The cause (no rent) and the result (out of the flat) carry it.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "evict",
+  "pos": "verb",
+  "s": "The city had to ______ the tenants from the unsafe building and order them to move out.",
+  "clue": "“Order them to move out” is the synonym clue.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "evict",
+  "pos": "verb",
+  "s": "They threatened to ______ him, so he had to be out of the flat by Friday.",
+  "clue": "“Out of the flat by Friday” is the result clue.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "evict",
+  "pos": "verb",
+  "s": "The court may ______ the shop if it keeps selling without a licence.",
+  "clue": "The court and the lost shop are the clues.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "flourish",
+  "pos": "verb",
+  "s": "The plants ______ after the rain and grew new leaves within a week.",
+  "clue": "The rain and the new leaves are the cause-and-result clue.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "flourish",
+  "pos": "verb",
+  "s": "Small shops can ______ when the street is busy, and this year they earned more than ever.",
+  "clue": "“Busy street” and “earned more than ever” are the result clues.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ },
+ {
+  "w": "flourish",
+  "pos": "verb",
+  "s": "His art began to ______ after he joined the class, and it improved quickly.",
+  "clue": "“It improved quickly” is the synonym clue.",
+  "o": [
+   "capsize",
+   "decrease",
+   "evict",
+   "flourish"
+  ]
+ }
+];
+window.U8WHY = {
+ "abnormal": "“Abnormal” means not normal or expected, so a strange result, a strange opening time or a noise the machine never made is abnormal.",
+ "disputatious": "“Disputatious” describes someone who is fond of arguing, so the person who argues at the table or disagrees with every plan fits.",
+ "insubordinate": "“Insubordinate” describes someone who refuses to obey rules or orders, so a soldier, a student or a worker who will not obey fits.",
+ "legible": "“Legible” means clear enough to be read, so clear handwriting, a note with runny ink and printed letters all turn on it.",
+ "capsize": "“Capsize” means to turn over in the water, so a boat in wind, a canoe with everyone on one side, or a boat in a storm can capsize.",
+ "decrease": "“Decrease” means to become smaller or less, so a falling number, a lighter weight or lower prices show a decrease.",
+ "evict": "“Evict” means to make someone leave a home by order, so a landlord, a city or a court can evict.",
+ "flourish": "“Flourish” means to grow well and be successful, so plants after rain, busy shops and art that improves quickly all flourish."
+};
+</script>
+<script>
+(function(){
+  'use strict';
+  var COLORS=['#f5513e','#1a8fd6','#2fb36a','#f2a900','#7c3fc4','#ee3a72','#1a9fb7','#6c757d','#8d5a2b','#1f3a93'];
+  var PTS=15, TOTAL=30, POWERS=6, GIFTS=3;
+  var $=function(id){return document.getElementById(id);};
+  var S={teams:[],qi:0,order:[],sound:true,over:false,powerSlots:[],giftSlots:[],lastPower:-9,powerLeft:0,awaiting:false};
+
+  /* ---------- sound ---------- */
+  var actx=null;
+  function tone(freq,ms,type,vol){
+    if(!S.sound) return;
+    try{
+      actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+      var o=actx.createOscillator(), g=actx.createGain();
+      o.type=type||'sine'; o.frequency.value=freq;
+      g.gain.value=vol==null?0.06:vol;
+      o.connect(g); g.connect(actx.destination);
+      o.start(); o.stop(actx.currentTime+(ms||140)/1000);
+    }catch(e){}
+  }
+  function sRight(){tone(660,120,'triangle');setTimeout(function(){tone(880,150,'triangle');},110);}
+  function sWrong(){tone(220,180,'sawtooth',0.05);}
+  function sPower(){tone(520,90,'square',0.05);setTimeout(function(){tone(780,120,'square',0.05);},90);}
+
+  /* ---------- data ---------- */
+  function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+  function buildDeck(){
+    var deck=window.U8Q.map(function(q){
+      var opts=shuffle(q.o);
+      /* the correct option must never be the longest string */
+      var correct=q.w, longest=opts.slice().sort(function(a,b){return b.length-a.length;})[0];
+      if(longest===correct){
+        var pool=opts.filter(function(o){return o!==correct && o.length<correct.length;});
+        if(pool.length) { var swap=pool[Math.floor(Math.random()*pool.length)];
+          var longer=window.U8Q.map(function(x){return x.o;}).reduce(function(a,b){return a.concat(b);},[])
+            .filter(function(w){return w.length>correct.length && opts.indexOf(w)<0 && samePos(w,q.pos);});
+          if(longer.length){ var rep=longer[Math.floor(Math.random()*longer.length)]; opts[opts.indexOf(swap)]=rep; }
+        }
+      }
+      return {w:correct,pos:q.pos,s:q.s,clue:q.clue,opts:shuffle(opts)};
+    });
+    return shuffle(deck).slice(0,TOTAL);
+  }
+  function samePos(w,pos){
+    var map={adj:['prudent','simultaneous'],verb:['ordain','outstrip','pervade','quench','swerve'],noun:['nub','onslaught','remnant']};
+    return (map[pos]||[]).indexOf(w)>-1;
+  }
+  function scheduleSlots(){
+    var idx=[];for(var i=0;i<TOTAL;i++) idx.push(i);
+    var free=idx.filter(function(i){return i>=2;});
+    var chosen=[];
+    while(chosen.length<POWERS && free.length){
+      var pick=free[Math.floor(Math.random()*free.length)];
+      if(chosen.every(function(c){return Math.abs(c-pick)>1;})) chosen.push(pick);
+      free=free.filter(function(f){return f!==pick;});
+    }
+    S.powerSlots=chosen.sort(function(a,b){return a-b;});
+    var free2=idx.filter(function(i){return i>=1 && chosen.every(function(c){return Math.abs(c-i)>1;});});
+    var gifts=[];
+    while(gifts.length<GIFTS && free2.length){
+      var p=free2[Math.floor(Math.random()*free2.length)];
+      if(gifts.every(function(g){return Math.abs(g-p)>2;})) gifts.push(p);
+      free2=free2.filter(function(f){return f!==p;});
+    }
+    S.giftSlots=gifts.sort(function(a,b){return a-b;});
+  }
+
+  /* ---------- setup ---------- */
+  function initSetup(){
+    var sel=$('teamcount');
+    sel.innerHTML='';
+    for(var n=2;n<=10;n++){ var o=document.createElement('option'); o.value=n; o.textContent=n+' teams'; if(n===3)o.selected=true; sel.appendChild(o); }
+    sel.onchange=renderNames;
+    renderNames();
+    $('btn-start').onclick=startGame;
+    $('btn-sound').onclick=function(){S.sound=!S.sound;this.textContent='Sound: '+(S.sound?'on':'off');this.setAttribute('aria-pressed',S.sound?'true':'false');};
+    $('btn-home').onclick=function(){ if(S.teams.length && !S.over && !confirm('Leave the game and lose the scores?')) return; location.reload(); };
+    $('btn-end').onclick=endEarly;
+    $('btn-again').onclick=function(){ location.reload(); };
+  }
+  function renderNames(){
+    var n=+$('teamcount').value, box=$('names');
+    box.innerHTML='';
+    for(var i=0;i<n;i++){
+      var d=document.createElement('div'); d.className='teamcard';
+      d.innerHTML='<span class="dot" style="background:'+COLORS[i%COLORS.length]+'"></span>'+
+        '<input type="text" id="tn'+i+'" value="Team '+(i+1)+'" aria-label="Name for team '+(i+1)+'">';
+      box.appendChild(d);
+    }
+  }
+
+  /* ---------- game ---------- */
+  function startGame(){
+    var n=+$('teamcount').value;
+    S.teams=[];
+    for(var i=0;i<n;i++){
+      var nm=($('tn'+i).value||('Team '+(i+1))).trim().slice(0,24);
+      S.teams.push({name:nm,score:0,color:COLORS[i%COLORS.length],frozen:0});
+    }
+    S.deck=buildDeck(); S.qi=0; S.over=false; S.awaiting=false; S.powerLeft=0;
+    scheduleSlots();
+    $('setup').hidden=true; $('game').hidden=false; $('end').hidden=true;
+    renderScores(); renderQuestion();
+  }
+  function current(){ return S.teams[S.qi % S.teams.length]; }
+  function renderScores(){
+    var box=$('scores'); box.innerHTML='';
+    S.teams.forEach(function(t,i){
+      var d=document.createElement('div');
+      d.className='score'+(i===S.qi%S.teams.length?' turn':'')+(t.score<0?' neg':'');
+      d.style.borderLeftColor=t.color;
+      d.innerHTML='<span class="nm">'+esc(t.name)+(t.frozen>0?' ❄ '+t.frozen:'')+'</span><span class="pt">'+t.score+'</span>';
+      box.appendChild(d);
+    });
+  }
+  function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+
+  function renderQuestion(){
+    if(S.qi>=TOTAL){ finish(false); return; }
+    var q=S.deck[S.qi];
+    $('qcount').textContent='Question '+(S.qi+1)+' of '+TOTAL;
+    $('stage').textContent='Advanced · 15 points';
+    $('turn').textContent=current().name;
+    $('sentence').textContent=q.s;
+    $('fb').hidden=true; $('fb').innerHTML='';
+    $('btn-next').hidden=true;
+    var box=$('opts'); box.innerHTML='';
+    var LET='ABCD';
+    q.opts.forEach(function(w,i){
+      var b=document.createElement('button');
+      b.type='button'; b.className='opt'; b.setAttribute('data-i',i);
+      b.innerHTML='<span class="ltr">'+LET[i]+'</span><span>'+esc(w)+'</span>';
+      b.onclick=function(){ answer(i,b); };
+      box.appendChild(b);
+    });
+    S.awaiting=true;
+    /* gift popup arrives at the start of a turn */
+    if(S.giftSlots.indexOf(S.qi)>=0 && S.teams.length>1){ showGift(); }
+  }
+
+  function answer(i,btn){
+    if(!S.awaiting) return;
+    S.awaiting=false;
+    var q=S.deck[S.qi], team=current(), picked=q.opts[i], right=(picked===q.w);
+    Array.prototype.forEach.call($('opts').children,function(b){
+      b.disabled=true;
+      var w=q.opts[+b.getAttribute('data-i')];
+      if(w===q.w) b.classList.add('right');
+      else if(w===picked) b.classList.add('wrong');
+      else b.classList.add('dim');
+    });
+    var delta=right?PTS:-PTS;
+    team.score+=delta;
+    renderScores();
+    var fb=$('fb'); fb.hidden=false; fb.className='fb '+(right?'right':'wrong');
+    var why=window.U8WHY[q.w]||'';
+    if(right){
+      fb.innerHTML='<h3>Right: '+esc(q.w)+' · +'+PTS+' for '+esc(team.name)+'</h3><p>'+esc(why)+'</p><p class="small muted"><b>Clue in the sentence:</b> '+esc(q.clue)+'</p>';
+      sRight();
+    }else{
+      var pickedWhy=window.U8WHY[picked]||'';
+      fb.innerHTML='<h3>Not this one. '+esc(team.name)+' picked: '+esc(picked)+' · −'+PTS+'</h3>'+
+        '<p><b>Why that pick is wrong:</b> '+esc(pickedWhy)+' It does not fit this sentence.</p>'+
+        '<p><b>Right answer: '+esc(q.w)+'</b> — '+esc(why)+'</p><p class="small muted"><b>Clue in the sentence:</b> '+esc(q.clue)+'</p>';
+      sWrong();
+    }
+    $('btn-next').hidden=false;
+    $('btn-next').textContent=(S.qi+1>=TOTAL)?'See the final scores':'Next question →';
+    $('btn-next').onclick=nextStep;
+    if(right && S.powerSlots.indexOf(S.qi)>=0){ var winner=team; $('btn-next').disabled=true; setTimeout(function(){ showPower(winner); },420); }
+  }
+
+  function nextStep(){
+    S.qi++;
+    renderScores();
+    renderQuestion();
+  }
+
+  /* ---------- power-ups ---------- */
+  function showPower(me){
+    me=me||current();
+    var others=S.teams.filter(function(t){return t!==me;});
+    var m=$('modal'), c=$('mcard');
+    c.innerHTML='<h2>Power-up for '+esc(me.name)+'</h2>'+
+      '<p class="muted small">Choose one. It applies now, and it is never announced on the board before it lands.</p>'+
+      '<div class="picks one" id="pw"></div><p style="margin-top:12px"><button class="b dark" id="pw-skip" type="button">Keep it for later</button></p>';
+    m.hidden=false; sPower();
+    var kinds=[['steal','🦹 Steal — take '+PTS+' points from a team you choose'],['swap','🔀 Swap — swap your score with another team'],['freeze','❄️ Freeze — a team you choose loses their next turn']];
+    kinds.forEach(function(k){
+      var b=document.createElement('button'); b.type='button'; b.className='pick'; b.textContent=k[1];
+      b.onclick=function(){ chooseTarget(k[0],me); };
+      $('pw').appendChild(b);
+    });
+    $('pw-skip').onclick=function(){ m.hidden=true; $('btn-next').disabled=false; };
+  }
+  function chooseTarget(kind,me){
+    me=me||current();
+    var others=S.teams.filter(function(t){return t!==me;});
+    var c=$('mcard');
+    c.innerHTML='<h2>'+ (kind==='steal'?'Steal from which team?':kind==='swap'?'Swap with which team?':'Freeze which team?') +'</h2>'+
+      '<div class="picks" id="tg"></div><p style="margin-top:12px"><button class="b dark" id="tg-back" type="button">Back</button></p>';
+    others.forEach(function(t){
+      var b=document.createElement('button'); b.type='button'; b.className='pick'; b.textContent=t.name+' ('+t.score+')';
+      b.onclick=function(){
+        if(kind==='steal'){ var take=Math.min(PTS, Math.max(0,t.score)); t.score-=take; me.score+=take; }
+        else if(kind==='swap'){ var tmp=me.score; me.score=t.score; t.score=tmp; }
+        else { t.frozen=(t.frozen||0)+1; }
+        $('modal').hidden=true; $('btn-next').disabled=false; renderScores(); sPower();
+      };
+      $('tg').appendChild(b);
+    });
+    $('tg-back').onclick=function(){ showPower(me); };
+  }
+
+  /* ---------- gift ---------- */
+  function showGift(){
+    var me=current();
+    var others=S.teams.filter(function(t){return t!==me;});
+    var c=$('mcard');
+    c.innerHTML='<h2>🎁 A gift for '+esc(me.name)+'</h2>'+
+      '<p class="muted small">Choose a team to take '+PTS+' points from. The points move to '+esc(me.name)+'.</p>'+
+      '<div class="picks" id="gf"></div>';
+    $('modal').hidden=false; sPower();
+    others.forEach(function(t){
+      var b=document.createElement('button'); b.type='button'; b.className='pick'; b.textContent=t.name+' ('+t.score+')';
+      b.onclick=function(){ var take=Math.min(PTS,Math.max(0,t.score)); t.score-=take; me.score+=take; $('modal').hidden=true; $('btn-next').disabled=false; renderScores(); sPower(); };
+      $('gf').appendChild(b);
+    });
+  }
+
+  /* ---------- end ---------- */
+  function endEarly(){ if(S.over) return; if(!confirm('End the session now? No winner is shown.')) return; finish(true); }
+  function finish(early){
+    S.over=true; S.awaiting=false;
+    $('game').hidden=true; $('end').hidden=false;
+    $('end-title').textContent=early?'Session ended early':'Final scores';
+    var box=$('ranking'); box.innerHTML='';
+    var rows=S.teams.slice().sort(function(a,b){return b.score-a.score;});
+    if(early){
+      rows.forEach(function(t){
+        var d=document.createElement('div'); d.className='rank';
+        d.innerHTML='<span>'+esc(t.name)+'</span><b>'+t.score+'</b>';
+        box.appendChild(d);
+      });
+      var p=document.createElement('p'); p.className='muted'; p.textContent='No winner: the session stopped before all 30 questions.';
+      box.appendChild(p);
+    }else{
+      rows.forEach(function(t,i){
+        var d=document.createElement('div'); d.className='rank';
+        d.innerHTML='<span>'+(i===0?'🏆 ':'')+esc(t.name)+'</span><b>'+t.score+'</b>';
+        box.appendChild(d);
+      });
+      if(rows.length>1 && rows[0].score===rows[1].score){
+        var p2=document.createElement('p'); p2.className='muted'; p2.textContent='A tie at the top: '+rows[0].score+' each.';
+        box.appendChild(p2);
+      }
+    }
+  }
+
+  initSetup();
+})();
+</script>
+</body>
+</html>
