@@ -920,6 +920,17 @@ applyScale();applyDark();render();
 <script>
 /* open the Unit 8 set straight away: this page carries one game only */
 (function(){
+  /* a quiz made on the Make your own quiz page arrives as ?g=<id>: open its team setup */
+  try{
+    var _m=/[?&]g=([^&]+)/.exec(location.search);
+    if(_m){
+      var _id=decodeURIComponent(_m[1]);
+      var _gs=JSON.parse(localStorage.getItem('oq8.games.v1')||'[]');
+      if(Array.isArray(_gs)&&_gs.some(function(g){return g&&g.id===_id})){
+        if(typeof go==='function'){go('setup',{gid:_id});return}
+      }
+    }
+  }catch(e){}
   try{var _sv=JSON.parse(localStorage.getItem('oq8.session.v1')||'null');if(_sv&&_sv.gid==='u8team1'){return}}catch(e){}
   function open(){var b=document.querySelector('[data-act="choose"]');if(b){b.click();return true}return false}
   if(!open()){var n=0,t=setInterval(function(){if(open()||++n>40)clearInterval(t)},100)}
