@@ -499,7 +499,7 @@ function qCard(g){
   const _keptWrong=(()=>{for(let k=0;k<q.c.length;k++)if(k!==q.a)return k;return -1})();
   q.c.forEach((c,i)=>{if(cur.fifty&&!cur.revealed&&i!==q.a&&i!==_keptWrong)return;const st=cur.revealed?(i===q.a?'right':i===cur.picked?'wrong':'dim'):(i===cur.picked?'picked':'idle');h+='<button class="ch" data-act="pick" data-i="'+i+'" data-s="'+st+'" '+(cur.revealed?'disabled':'')+'><i style="background:'+COLORS[i]+'">'+LET[i]+'</i><span>'+esc(c)+'</span></button>'});
   h+='</div>';
-  if(cur.revealed)h+=whyHTML(q,cur.picked);   if(cur.revealed)h+='<div class="actions"><span style="font-size:1.5rem" data-testid="verdict">'+(cur.picked===q.a?'<b style="color:#1c7d49">Correct +'+(q.p||15)+'</b>':'<b style="color:#a63512">Wrong -'+WRONG+'</b>')+'</span><button class="b-blue big" data-act="qcont" data-testid="qcont">Next \u2192</button></div>';
+  if(cur.revealed)h+=whyHTML(q,cur.picked);   if(cur.revealed)h+='<div class="actions"><span style="font-size:1.5rem" data-testid="verdict">'+(cur.reboundDone?(cur.picked===q.a?'<b style="color:#1c7d49">Rebound +5</b>':'<b style="color:#a63512">Rebound \u00b7 no points</b>'):(cur.picked===q.a?'<b style="color:#1c7d49">Correct +'+(q.p||15)+'</b>':'<b style="color:#a63512">Wrong -'+WRONG+'</b>'))+'</span><button class="b-blue big" data-act="qcont" data-testid="qcont">Next \u2192</button></div>';
   return h+'</div>';
 }
 function openQ(i){
@@ -793,7 +793,7 @@ function showHelp(){
    '<p style="margin:.3rem 0"><b>1. Pick a set, then Play solo or Team game.</b> Board: teams take turns choosing a number. Quick Fire: questions come one after another and the turn moves to the next team.</p>'+
    '<p style="margin:.3rem 0"><b>2. Teams.</b> 2 to 4. Tap a name to rename it. The turn moves round the teams.</p>'+
    '<p style="margin:.3rem 0"><b>3. Scoring.</b> A correct answer is +15 for the team. A wrong answer is -5. Every question shows why the right answer is right.</p>'+
-   '<p style="margin:.3rem 0"><b>4. Power-ups.</b> Some tiles hide one, and nothing on the board gives it away. Answer correctly and it is revealed in the centre: Steal, Swap or Freeze, yours to use. Answer wrong and nothing happens: the power-up goes back for a later question.</p>'+
+   '<p style="margin:.3rem 0"><b>4. Power-ups.</b> Some tiles hide one, and nothing on the board gives it away. Answer correctly and it is revealed in the centre: Steal, Power Swap, Freeze, Double or Nothing, 50:50 or Shield, yours to use. Answer wrong and nothing happens: the power-up goes back for a later question.</p>'+
    '<p style="margin:.3rem 0"><b>5. Challenges.</b> A few tiles are physical challenges: +30 if the team does it, -10 if it is skipped. A skipped challenge counts as missed, not as an answered question.</p>'+
    '<p style="margin:.3rem 0"><b>6. Timer.</b> Optional. Turn it off if the class needs thinking time.</p>'+
    '<p style="margin:.3rem 0"><b>7. Results.</b> The board ranks the teams once every question has been played. Ending early shows the score so far and declares no winner.</p>'+
