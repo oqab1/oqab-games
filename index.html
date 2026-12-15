@@ -328,7 +328,7 @@ function sha256hex(msg){
 
 try{const sv=store.get('oqg.seedv',null);if(sv!==SEEDV){const byId={};SEED.forEach(sg=>byId[sg.id]=sg);games=games.map(g=>byId[g.id]?JSON.parse(JSON.stringify(byId[g.id])):g);const have=new Set(games.map(g=>g.id));SEED.forEach(sg=>{if(!have.has(sg.id))games.push(JSON.parse(JSON.stringify(sg)))});store.set('oqg.seedv',SEEDV);store.set('oqg.games.v1',games)}}catch(e){}
 let session=store.get('oqg.session.v1',null);
-if(session&&session.special){const okSp={steal:1,swap:1,freeze:1};for(const k in session.special){if(!okSp[session.special[k]])delete session.special[k]}}
+if(session&&session.special){const okSp={steal:1,swap:1,freeze:1,double:1,fifty:1};for(const k in session.special){if(!okSp[session.special[k]])delete session.special[k]}}
 let S={screen:'home'};   // UI state (not persisted)
 let unlocked=false;      // editing and deleting are locked on every visit; the lock button only unlocks when this device is signed in as the teacher on the main site
 const MANAGE_ACTIONS=['new','import','edit','dup','del','askdel','reset','export','doimport'];
@@ -850,7 +850,7 @@ document.addEventListener('click',e=>{
     case 'lockdone':S.lockDlg=false;render();break;
     case 'lockcancel':S.lockDlg=false;render();break;
     case 'lockok':{const isT=!!(window.OQTeacher&&OQTeacher.state&&OQTeacher.state.isTeacher);if(isT){unlocked=true;S.lockDlg=true;render();toast('Unlocked \u2014 editing is on')}else{toast('Sign in as the teacher first, in the header')}break}
-    case 'resume':S={screen:'play'};cur=null;render();if(session.mode==='quick'&&session.pos<session.order.length)openQ(session.order[session.pos]);break;
+    case 'resume':S={screen:'play'};cur=null;render();window.scrollTo(0,0);if(session.mode==='quick'&&session.pos<session.order.length)openQ(session.order[session.pos]);break;
     case 'discard':session=null;saveSession();render();break;
     case 'setup':go('setup',{gid:id||S.gid});break;
     case 'choose':go('choose',{gid:id});break;
