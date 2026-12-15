@@ -106,7 +106,53 @@ footer{max-width:760px;margin:0 auto;padding:0 .9rem 2.2rem;color:var(--muted);f
     });
   }
 
-  function start() { i = 0; score = 0; turn = 0; question(); }
+  var used = {}, special = {}, skip = {}, dbl = false, fiftyUsed = {};
+  var KINDS = ['steal', 'swap', 'freeze', 'double', 'fifty'];
+  var LABEL = { steal: 'Steal', swap: 'Swap', freeze: 'Freeze', double: 'Double', fifty: '50:50' };
+
+  function start() {
+    i = 0; score = 0; turn = 0; used = {}; special = {}; skip = {}; dbl = false; fiftyUsed = {};
+    if (mode === 'team') buildBoard(); else question();
+  }
+
+  function buildBoard() {
+    var cand = [];
+    for (var p = 2; p < qs.length; p++) cand.push(p);
+    for (var k = cand.length - 1; k > 0; k--) { var j = Math.floor(Math.random() * (k + 1)); var t = cand[k]; cand[k] = cand[j]; cand[j] = t; }
+    var picked = [];
+    for (var c = 0; c < cand.length && picked.length < 5; c++) {
+      var pos = cand[c];
+      if (picked.some(function (q) { return Math.abs(q - pos) <= 1; })) continue;
+      picked.push(pos);
+    }
+    picked.sort(function (a, b) { return a - b; });
+    picked.forEach(function (pos, n) { special[pos] = KINDS[n % KINDS.length]; });
+    drawBoard();
+  }
+
+  function drawBoard() {
+    var left = 0;
+    for (var k = 0; k < qs.length; k++) if (!used[k]) left++;
+    var tiles = '';
+    for (var t = 0; t < qs.length; t++) {
+      var done = !!used[t];
+      tiles += '<button class="btn tile" type="button" data-tile="' + t + '"' + (done ? ' disabled' : '') +
+        ' style="padding:.7rem .2rem;font-size:1.05rem;line-height:1.1;' + (done ? 'opacity:.35' : '') + '">' + (t + 1) +
+        (special[t] && !done ? '<span style="display:block;font-size:.6rem;font-weight:400;opacity:.85">' + LABEL[special[t]] + '</span>' : '') +
+        '</button>';
+    }
+    app.innerHTML = chips() + scoreboard() +
+      '<div class="card"><div class="sub" style="font-size:.85rem;color:var(--muted)">' + esc(teams[turn].name) + ' to pick a number · ' + left + ' left</div>' +
+      '<div id="board" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(64px,1fr));gap:.5rem;margin-top:.6rem">' + tiles + '</div></div>';
+    Array.prototype.forEach.call(app.querySelectorAll('[data-tile]'), function (b) {
+      b.addEventListener('click', function () { openTile(+b.getAttribute('data-tile')); });
+    });
+  }
+
+  function openTile(k) {
+    if (used[k]) return;
+    i = k; dbl = special[k] === 'double'; question();
+  }
 
   function scoreboard() {
     if (mode !== 'team') return '';
@@ -123,7 +169,16 @@ footer{max-width:760px;margin:0 auto;padding:0 .9rem 2.2rem;color:var(--muted);f
       '<div class="card"><div class="sub" style="font-size:.85rem;color:var(--muted)">Question ' + (i + 1) + ' of ' + qs.length + (mode === 'team' ? ' · ' + esc(teams[turn].name) : '') + '</div>' +
       '<div class="qtext">' + esc(q.q) + '</div><div id="opts"></div><div id="fb"></div></div>';
     var box = document.getElementById('opts');
+    var hide = {};
+    if (mode === 'team' && special[i] === 'fifty' && !fiftyUsed[i]) {
+      fiftyUsed[i] = true;
+      var wrongs = [];
+      for (var w = 0; w < q.opts.length; w++) if (w !== q.ans) wrongs.push(w);
+      for (var w2 = wrongs.length - 1; w2 > 0; w2--) { var j2 = Math.floor(Math.random() * (w2 + 1)); var t2 = wrongs[w2]; wrongs[w2] = wrongs[j2]; wrongs[j2] = t2; }
+      hide[wrongs[0]] = true; hide[wrongs[1]] = true;
+    }
     q.opts.forEach(function (o, k) {
+      if (hide[k]) return;
       var b = document.createElement('button');
       b.className = 'opt'; b.type = 'button';
       b.innerHTML = '<b>' + 'ABCD'[k] + ')</b> ' + esc(o);
@@ -142,15 +197,48 @@ footer{max-width:760px;margin:0 auto;padding:0 .9rem 2.2rem;color:var(--muted);f
       if (n === q.ans) b.classList.add('right');
       if (n === k && !right) b.classList.add('wrong');
     });
-    var delta = right ? 15 : -5;
+    var delta = right ? (dbl ? 30 : 15) : -5;
+    var extra = '';
     if (mode === 'team') { teams[turn].score = Math.max(0, teams[turn].score + delta); } else score += delta;
+    if (mode === 'team' && special[i]) {
+      var sp = special[i], other = -1, best = -1;
+      for (var t3 = 0; t3 < teams.length; t3++) { if (t3 === turn) continue; if (teams[t3].score > best) { best = teams[t3].score; other = t3; } }
+      if (sp === 'steal' && right && other >= 0) {
+        var take = Math.min(5, teams[other].score);
+        teams[other].score -= take; teams[turn].score += take;
+        extra = 'Steal: ' + esc(teams[turn].name) + ' took ' + take + ' from ' + esc(teams[other].name) + '.';
+      } else if (sp === 'swap' && other >= 0) {
+        var tmp = teams[turn].score; teams[turn].score = teams[other].score; teams[other].score = tmp;
+        extra = 'Swap: ' + esc(teams[turn].name) + ' and ' + esc(teams[other].name) + ' traded scores.';
+      } else if (sp === 'freeze') {
+        var nxt = (turn + 1) % teams.length; skip[nxt] = true;
+        extra = 'Freeze: ' + esc(teams[nxt].name) + ' loses the next turn.';
+      } else if (sp === 'double') {
+        extra = right ? 'Double: this question was worth 30.' : 'Double: this question would have been worth 30.';
+      } else if (sp === 'fifty') {
+        extra = '50:50: two wrong answers were hidden.';
+      }
+    }
     var fb = document.getElementById('fb');
-    fb.innerHTML = '<div class="verdict">' + (right ? '<b class="good">Correct +15</b>' : '<b class="bad">Wrong -5</b>') + '</div>' +
+    fb.innerHTML = '<div class="verdict">' + (right ? '<b class="good">Correct +' + (dbl ? 30 : 15) + '</b>' : '<b class="bad">Wrong -5</b>') + '</div>' +
+      (extra ? '<div class="why"><b>' + extra + '</b></div>' : '') +
       (right ? '' : '<div class="why">You picked: ' + esc(q.opts[k]) + '<br>Correct answer: ' + esc(q.opts[q.ans]) + '</div>') +
       '<div class="why">Why: ' + esc(q.why) + '</div>' +
-      '<div class="acts"><button class="btn" id="next">' + (i + 1 >= qs.length ? 'See the result' : 'Next question') + '</button></div>';
+      '<div class="acts"><button class="btn" id="next">' + (i + 1 >= qs.length && mode !== 'team' ? 'See the result' : (mode === 'team' ? 'Back to the board' : 'Next question')) + '</button></div>';
     document.getElementById('next').addEventListener('click', function () {
-      if (mode === 'team') turn = (turn + 1) % teams.length;
+      if (mode === 'team') {
+        used[i] = true;
+        var allDone = true;
+        for (var d = 0; d < qs.length; d++) if (!used[d]) allDone = false;
+        if (allDone) return finish();
+        var skipped = 0;
+        while (skipped < teams.length) {
+          turn = (turn + 1) % teams.length;
+          if (skip[turn]) { skip[turn] = false; skipped++; continue; }
+          break;
+        }
+        return drawBoard();
+      }
       i++; question();
     });
   }
