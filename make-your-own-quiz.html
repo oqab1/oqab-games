@@ -444,7 +444,7 @@ function statusHTML(res){
     h+='<p class="hint" style="margin:.8rem 0 .2rem"><b>Check these (they still play):</b></p><ul class="problems warn">'+res.warnings.map(function(e){return '<li><span class="ln">Line '+e.line+'</span><span>'+esc(e.msg)+'</span></li>'}).join('')+'</ul>';
   }
   if(!res.errors.length&&res.qs.length){
-    h+='<div class="actions"><button class="b-green" data-act="share">Copy a link for a friend</button></div><div id="sharebox"></div>';
+    h+='<div class="actions"><button class="b-green" data-act="share">Copy a link for a friend</button>'+(S.teamGid?'<button class="b-blue" data-act="team">Play as a team</button>':'')+'</div><div id="sharebox"></div>';
   }
   return h;
 }
@@ -482,7 +482,7 @@ function endHTML(){
   '<div class="qtext">Your score: '+S.score+'</div>'+
   '<p style="text-align:center;margin:.2rem 0 0">'+S.correct+' of '+n+' correct. Right +'+PTS+', wrong -'+WRONG+'.</p>'+
   '<p class="hint" id="savestate" style="text-align:center;margin:.7rem 0 0">'+esc(S.saveMsg||'')+'</p>'+
-  '<div class="actions" style="justify-content:center"><button class="b-blue big" data-act="again">Play again</button><button class="b-dark" data-act="edit">Change my questions</button><button class="b-green" data-act="share">Copy a link for a friend</button></div>'+
+  '<div class="actions" style="justify-content:center"><button class="b-blue big" data-act="again">Play again</button><button class="b-dark" data-act="edit">Change my questions</button><button class="b-green" data-act="share">Copy a link for a friend</button>'+(S.teamGid?'<button class="b-blue" data-act="team">Play as a team</button>':'')+'</div>'+
   '<div id="sharebox"></div></div></div>';
 }
 
@@ -542,7 +542,20 @@ function next(){
 }
 
 function finish(){
-  S.screen='end';render();saveQuiz();
+  S.screen='end';saveQuiz();addTeamGame();render();
+}
+
+/* hand the same questions to the Teams board so they play under the Teams rules */
+function addTeamGame(){
+  try{
+    if(!S.quiz||!S.quiz.length)return '';
+    var game=gameFromQuiz();
+    var games=store('oq8.games.v1',null);
+    if(!Array.isArray(games))games=[];
+    games=games.filter(function(g){return !(g&&g.id===game.id)});
+    games.push(game);put('oq8.games.v1',games);
+    S.teamGid=game.id;return game.id;
+  }catch(e){S.teamGid='';return ''}
 }
 
 function b64e(bytes){var s='';for(var i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
@@ -773,6 +786,7 @@ document.addEventListener('click',function(e){
   if(act==='again'){startQuiz(S.quiz.slice());return}
   if(act==='edit'){e.preventDefault();S.screen='paste';S.quiz=null;render();return}
   if(act==='share'){showShare();return}
+  if(act==='team'){if(S.teamGid)location.href='team-vocab-unit8.html?g='+encodeURIComponent(S.teamGid);return}
   if(act==='copy'){copyLink();return}
   if(act==='startlink'){startQuiz(S.quiz);return}
   if(act==='addlib'){addLinkToLibrary();return}
