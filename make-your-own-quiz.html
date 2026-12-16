@@ -418,7 +418,7 @@ function pasteHTML(){
   '<div class="qcard">'+
     '<div class="qtop"><span><b>1.</b> Your quiz</span><span class="pill">Seven lines for every question</span></div>'+
     '<div class="fields">'+
-      '<label for="author">Your name<input id="author" maxlength="40" autocomplete="name" placeholder="e.g. Omar H. - 7E" value="'+esc(S.author)+'"></label>'+
+      '<label for="author">Your name<input id="author" maxlength="40" autocomplete="name" placeholder="e.g. Student 7E" value="'+esc(S.author)+'"></label>'+
       '<label for="title">Quiz title<input id="title" maxlength="60" placeholder="My quiz" value="'+esc(S.title)+'"></label>'+
     '</div>'+
     '<p class="hint">Write each question as seven lines: Q:, then A) B) C) D), then ANSWER: and WHY:. Put a blank line between questions.</p>'+
@@ -632,7 +632,8 @@ function b64e(bytes){var s='';for(var i=0;i<bytes.length;i++)s+=String.fromCharC
 function b64d(str){var s=String(str).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var bin=atob(s);var out=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
 
 function packQuiz(){
-  var obj={v:1,a:String(S.author||'').slice(0,40),t:String(S.title||'My quiz').slice(0,60),q:S.quiz.map(function(q){return [q.q,q.opts,q.a,q.why]})};
+  /* The share link carries no name: a quiz link gets forwarded, and a student's name must not ride in a URL. The maker's own screen still shows it. */
+  var obj={v:1,a:'',t:String(S.title||'My quiz').slice(0,60),q:S.quiz.map(function(q){return [q.q,q.opts,q.a,q.why]})};
   var raw=new TextEncoder().encode(JSON.stringify(obj));
   if(typeof CompressionStream==='function'){
     try{
