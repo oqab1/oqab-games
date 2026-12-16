@@ -738,9 +738,9 @@ function addLinkToLibrary(){
   var game=gameFromQuiz();
   var rec={id:game.id,author:String(S.author||'a student'),title:String(S.title||'My quiz'),n:S.quiz.length,at:Date.now(),quiz:S.quiz,link:S.linkUrl||''};
   addToLibrary(game);saveLocal(rec);
-  S.libMsg='Saved to Quiz Games on this device. Open the library to see it.';
+  S.libMsg='Saved to Practice Sets on this device. Open Practice Sets to see it.';
   var el=$('#libstate');
-  if(el)el.innerHTML='Saved to <b>Quiz Games</b> on this device. <a href="index.html">Open the library</a> to see it.';
+  if(el)el.innerHTML='Saved to <b>Practice Sets</b> on this device. <a href="index.html">Open Practice Sets</a> to see it.';
 }
 
 function saveQuiz(){
@@ -750,14 +750,14 @@ function saveQuiz(){
   addToLibrary(game);
   saveLocal(rec);
   var st=$('#savestate');
-  if(st)st.textContent='Saved in Quiz Games. Open the library to see it.';
+  if(st)st.textContent='Saved in Practice Sets. Open Practice Sets to see it.';
   quizLink().then(function(u){rec.link=u;}).catch(function(){});
   cloudSave(rec).then(function(){
     S.savedRec=rec;
-    if(st)st.innerHTML='Saved in <b>Quiz Games</b>. <a href="index.html">Open the library</a> to see it with your name on it.';
+    if(st)st.innerHTML='Saved in <b>Practice Sets</b>. <a href="index.html">Open Practice Sets</a> to see it on this device with your name on it.';
   }).catch(function(){
     S.savedRec=rec;
-    if(st)st.innerHTML='Saved on this device and added to <a href="index.html">Quiz Games</a> on it. The shared copy is not online yet.';
+    if(st)st.innerHTML='Saved on this device and added to <a href="index.html">Practice Sets</a> on it. The shared copy is not online yet.';
   });
 }
 
