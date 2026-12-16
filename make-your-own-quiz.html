@@ -438,7 +438,7 @@ function statusHTML(res){
     h+='<ul class="problems">'+res.errors.map(function(e){return '<li><span class="ln">Line '+e.line+'</span><span>'+esc(e.msg)+'</span></li>'}).join('')+'</ul>';
     h+='<p class="hint" style="margin:.7rem 0 0">The quiz cannot start until these lines are fixed.</p>';
   }else{
-    h+='<p class="hint" style="margin:.5rem 0 0">Every question has four options, one ANSWER: and one WHY:. You can play it now, save it to Student Quizzes, or send the link to a friend.</p>'+(String(S.author||'').trim()?'':'<p class="hint" style="margin:.2rem 0 0;color:#a63512">Add your name at the top so your quiz shows who made it.</p>');
+    h+='<p class="hint" style="margin:.5rem 0 0">Every question has four options, one ANSWER: and one WHY:. You can play it now, save it to Student Quizzes, or send the link to a friend.</p>'+(String(S.author||'').trim()?'':'<p class="hint" style="margin:.2rem 0 0;color:#a63512">Add your name at the top: it shows on your own screen and in your library on this device, not on the quiz you share.</p>');
   }
   if(res.warnings.length){
     h+='<p class="hint" style="margin:.8rem 0 .2rem"><b>Check these (they still play):</b></p><ul class="problems warn">'+res.warnings.map(function(e){return '<li><span class="ln">Line '+e.line+'</span><span>'+esc(e.msg)+'</span></li>'}).join('')+'</ul>';
