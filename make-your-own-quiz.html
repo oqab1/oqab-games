@@ -686,7 +686,7 @@ function showShare(){
   quizLink().then(function(url){
     S.link=url;
     var warn=url.length>6000?'<p class="hint" style="color:#a63512">This quiz is big, so the link is long. Some apps cut long links.</p>':'';
-    box.innerHTML='<div class="sharebox"><p class="hint" style="margin:.7rem 0 .3rem">Send this link. Your friend gets your quiz with your name on it.</p><input id="linkin" readonly value="'+esc(url)+'"><div class="actions"><button class="b-blue" data-act="copy">Copy link</button><span class="hint" id="copied" style="margin:0"></span></div>'+warn+'</div>';
+    box.innerHTML='<div class="sharebox"><p class="hint" style="margin:.7rem 0 .3rem">Send this link. Your friend gets your quiz; your name is not in the link.</p><input id="linkin" readonly value="'+esc(url)+'"><div class="actions"><button class="b-blue" data-act="copy">Copy link</button><span class="hint" id="copied" style="margin:0"></span></div>'+warn+'</div>';
     var inp=$('#linkin');if(inp){inp.focus();inp.select()}
   }).catch(function(){box.innerHTML='<p class="hint">The link could not be made in this browser.</p>'});
 }
