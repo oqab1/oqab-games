@@ -816,7 +816,7 @@ function renderSolo(){
   h+='</div>';
   if(solo.revealed){
     h+=whyHTML(q,solo.picked);
-    h+='<div class="actions"><span style="font-size:1.2rem" data-testid="solo-verdict">'+(solo.picked===q.a?'<b style="color:#1c7d49">Correct</b>':'<b style="color:#a63512">Not this one</b>')+'</span><button class="b-blue big" data-act="solo-next" data-testid="solo-next">'+(solo.pos>=g.qs.length-1?'See results':'Next \u2192')+'</button></div>';
+    h+='<div class="actions"><span style="font-size:1.5rem;margin-right:.6rem" data-testid="solo-verdict">'+(solo.picked===q.a?'<b style="color:#1c7d49">Correct +1</b>':'<b style="color:#a63512">Not this one</b>')+'</span><button class="b-blue big" data-act="solo-next" data-testid="solo-next">'+(solo.pos>=g.qs.length-1?'See results':'Next \u2192')+'</button></div>';
   }
   h+='</div></div></div>';
   $('#app').innerHTML=h;
