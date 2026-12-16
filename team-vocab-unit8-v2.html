@@ -647,7 +647,7 @@ function renderEnd(){
     return;
   }
   const r=sn.teams.map((t,i)=>({...t,i})).sort((a,b)=>b.score-a.score);const top=r[0].score;const w=r.filter(x=>x.score===top);
-  const head=top<=0?'No points scored this round':sn.teams.length===1?'Game over!':w.length>1?"It's a tie!":esc(w[0].name)+' wins! \ud83c\udfc6';
+  const head=top<0?'No team finished above zero':top===0?'No points scored this round':sn.teams.length===1?'Game over!':w.length>1?"It's a tie!":esc(w[0].name)+' wins! \ud83c\udfc6';
   $('#app').innerHTML='<div class="wrap" style="text-align:center"><div class="hero" style="margin:0 -.75rem"><h1 data-testid="winner">'+head+'</h1><p>'+esc(g?g.title:'')+'</p></div><div class="podium" data-testid="final">'+r.map((t,k)=>'<div class="pod'+(t.score===top?' first':'')+'" style="border-color:'+COLORS[t.i]+'"><span>'+(k+1)+'.</span><span>'+esc(t.name)+'</span><b>'+t.score+'</b></div>').join('')+'</div><div class="actions" style="justify-content:center"><button class="b-red big" data-act="again">Play again</button><button class="b-dark big" data-act="home">Sets</button></div></div></div>';
 }
 
