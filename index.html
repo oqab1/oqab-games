@@ -461,6 +461,12 @@ function renderHome(){
   h+='<div class="oqsearch"><label class="oqsearch-l" for="oq-search">Search the sets</label><input id="oq-search" type="search" placeholder="Type a topic, e.g. verbs or Unit 7" autocomplete="off" aria-label="Search the sets"><p class="oqsearch-none" id="oq-search-none" hidden>No set matches that word. Try another one.</p></div>';
   const _ts=store.get('oq8.session.v1',null);const _tsOk=!!(_ts&&_ts.gid==='u8team1'&&Array.isArray(_ts.teams)&&_ts.teams.length);
   const _tsLine=_tsOk?('Saved set: '+_ts.teams.length+' teams · '+(_ts.mode==='quick'?('question '+Math.min((_ts.pos||0)+1,30)+' of 30'):(Object.keys(_ts.used||{}).length+' of 30 done'))+' · '+_ts.teams.map(x=>esc(x.name)+' '+x.score).join(' · ')):'';
+  h+='<h2 class="sec">Grade 4 · Science</h2><div class="grid">'
+   +'<div class="card"><div class="hd">Grade 4 Science \u00b7 Observations, Conservation, Earth \u00b7 Team game</div>'
+   +'<div class="bd"><div class="meta">30 questions \u00b7 team game \u00b7 2 to 10 teams</div>'
+   +'<div class="desc">Three Grade 4 science lessons: Make Observations, Conservationist, and Introduction to Earth Science. Simple English, all four-option multiple choice, with the answer and a short reason under every wrong answer.</div>'
+   +'<div class="btns"><a class="b-red big" style="display:inline-block;text-decoration:none;border-radius:.4rem;padding:.6rem 1rem;color:#fff;text-align:center" href="grade4-science-team.html">Open the game</a></div></div></div>'
+   +'</div>';
   h+='<h2 class="sec">Newest</h2><div class="grid">'
    +'<div class="card"><div class="hd">G7 Spelling \u00b7 Compound Words \u00b7 ADVANCED</div>'
    +'<div class="bd"><div class="meta">30 questions \u00b7 team game \u00b7 2 to 10 teams</div>'
