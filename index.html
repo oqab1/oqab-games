@@ -241,6 +241,7 @@ body.play #teamrow .oqendbtn:hover{background:#98301f;border-color:#98301f}
 
 
 body.play .oqfoot,body.play [data-oqfooter]{display:none}
+.oq-saved{display:inline-block;background:#fff3d6;border:1px solid #e2c17a;color:#7a5b13;border-radius:1rem;padding:.05rem .5rem;font-size:.75rem;font-weight:700;letter-spacing:.02em}
 </style>
 </style>
 <style id="oq-photo-css">
@@ -481,8 +482,10 @@ function renderHome(){
    +'</div>';
   h+='<h2 class="sec">Vocabulary</h2><div class="grid">'+'<div class="card"><div class="hd">Vocabulary · choose a unit</div><div class="bd"><div class="meta">15 units · 2 sets each · solo or team</div><div class="desc">Pick the unit and set in Vocabulary; its Team Game opens here with the same board, scoring and power-ups.</div><div class="btns"><a class="b-blue big" style="display:inline-block;text-decoration:none;border-radius:.4rem;padding:.6rem 1rem;color:#fff;text-align:center" href="/english-vocabulary/">Open Vocabulary</a></div></div></div>'+'<div class="card"><div class="hd">Unit 8 · words 1&ndash;10 · Team game</div><div class="bd"><div class="meta">30 questions · team game · 2 to 10 teams</div><div class="desc">Three advanced context-clue questions on each of the first ten Unit 8 words, with the team board, power-ups and the gift round.</div><div class="btns"><button class="b-red big" onclick="location.href=&quot;team-vocab-unit8-v2.html&quot;">Play</button>'+( _tsOk?'<button class="b-blue big" onclick="location.href=&quot;team-vocab-unit8-v2.html&quot;">Continue</button>':'')+'</div>'+( _tsOk?'<p class="small" style="margin:.6rem 0 0">'+_tsLine+'</p>':'')+'</div></div>';
   h+='</div><h2 class="sec">Grammar &amp; Literature</h2><div class="grid">';
+  const seedIds=new Set(SEED.map(sg=>sg.id));
   for(const g of games){
-    h+='<div class="card"><div class="hd">'+esc(g.title)+'</div><div class="bd"><div class="meta">'+g.qs.length+' questions · multiple choice</div><div class="desc">'+esc(g.desc||'')+'</div>'+
+    const savedHere=!seedIds.has(g.id);
+    h+='<div class="card'+(savedHere?' saved-card':'')+'"><div class="hd">'+esc(g.title)+'</div><div class="bd"><div class="meta">'+(savedHere?'<span class="oq-saved" data-testid="saved-badge">Saved on this device</span> · ':'')+g.qs.length+' questions · multiple choice</div><div class="desc">'+esc(g.desc||'')+'</div>'+
     '<div class="btns"><button class="b-red big" data-act="choose" data-id="'+g.id+'">Play</button><button class="b-blue" data-act="slides" data-id="'+g.id+'">Review</button></div>'+'<p class="small" style="margin:.5rem 0 0"><a style="color:#1a6fbf" href="make-your-own-quiz.html">Make a quiz like this &rarr;</a></p>'+(g.url?'<p class="small" style="margin:.7rem 0 0"><a style="color:#1a6fbf" href="'+esc(g.url)+'" target="_blank" rel="noopener">Open the Grade 3 lesson page (solo quiz on a phone) &rarr;</a></p>':'')+
     (unlocked?'<div class="btns"><button class="b-purple" data-act="edit" data-id="'+g.id+'">Edit</button><button class="b-pink" data-act="dup" data-id="'+g.id+'">Duplicate</button><button class="b-teal" data-act="export" data-id="'+g.id+'">Export</button>'+
     (S.confirmDel===g.id?'<button class="b-dark" data-act="del" data-id="'+g.id+'">Sure? Delete</button>':'<button class="b-dark" data-act="askdel" data-id="'+g.id+'">🗑</button>')+'</div>':'')+'</div></div>';
