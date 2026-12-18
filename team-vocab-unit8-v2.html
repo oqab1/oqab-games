@@ -590,7 +590,8 @@ function qCard(g){
       +'<div class="actions" style="justify-content:center"><button class="b-green big" data-act="dbl-safe">Play Safe (+15 / -5)</button>'
       +'<button class="b-red big" data-act="dbl-risk">Take the Risk (+30 / -10)</button></div></div>'}
 
-  const ch=session.challenge&&session.challenge[cur.i]&&!(session.chalDone&&session.chalDone[cur.i]);
+  const _chRaw=session.challenge&&session.challenge[cur.i];
+  const ch=(_chRaw&&!(session.chalDone&&session.chalDone[cur.i]))?_chRaw:null;
   if(ch)return '<div class="qcard" data-testid="qcard"><div class="qtop"><span>Physical challenge \u00b7 <b style="color:'+COLORS[session.turn]+'">'+esc(session.teams[session.turn].name)+'</b></span><button class="b-dark" style="min-height:2rem;padding:.2rem .7rem" data-act="closeq">\u2715 Back</button></div><div class="chal" data-testid="challenge"><div class="chal-ico">\ud83c\udfc3</div><h2>'+esc(ch)+'</h2><p>Do it as a team, then tap Done.</p><div class="actions" style="justify-content:center"><button class="b-green big" data-act="chal-done" data-testid="chal-done">Done \u2713 +15</button><button class="b-dark big" data-act="chal-skip">Skip</button></div></div></div>';
   const q=g.qs[cur.i];const sp=session.special[cur.i];
   let h='<div class="qcard" data-testid="qcard"><div class="qtop"><span>Question '+(cur.i+1)+' · <b style="color:'+COLORS[session.turn]+'">'+esc(session.teams[session.turn].name)+'</b> · '+qBase(q)+' pts'+(q.d&&DIFF[q.d]?' \u00b7 '+DIFF[q.d][0]:'')+'</span>'+(sp?'<span class="badge" title="'+esc(SPECIALS[sp][1])+'">'+SPECIALS[sp][0]+' '+esc(SPECIALS[sp][1])+'</span>':'')+(g.read?'<button class="b-dark" style="min-height:2rem;padding:.2rem .7rem" data-act="read" data-testid="readbtn">📖 Text</button>':'')+'<button class="b-dark" style="min-height:2rem;padding:.2rem .7rem" data-act="closeq">✕ Back</button></div>';
@@ -621,7 +622,9 @@ function openQ(i){
   }
   cur.frozen=!!(session.frozen&&session.frozen[session.turn]);
   cur.halfMs=(cur.frozen&&session.timer)?Math.max(5,Math.floor(session.timer/2))*1000:0;
-  if(session.timer){cur.t0=Date.now();clearInterval(timerId);timerId=setInterval(tickTimer,250)}
+  const _pendingCh=session.challenge&&session.challenge[cur.i]&&!(session.chalDone&&session.chalDone[cur.i]);
+  if(session.timer&&!_pendingCh){cur.t0=Date.now();clearInterval(timerId);timerId=setInterval(tickTimer,250)}
+  else if(_pendingCh){clearInterval(timerId)}
   render();
 }
 function tickTimer(){
@@ -954,7 +957,7 @@ document.addEventListener('click',e=>{
     case 'tile':{sClick();const sp0=session&&session.special&&session.special[i];openQ(i);if(sp0==='double'){cur.dbl='pending';armDbl();render();break}if(sp0==='fifty'){cur.fifty=1;render();break}if(sp0)setTimeout(sPower,150);break}
     case 'nextq':openQ(session.order[session.pos]);break;
     case 'read':readOpen=!readOpen;render();break;
-    case 'closeq':if(session.mode==='quick'){go('home')}else{cur=null;clearInterval(timerId);render()}break;
+    case 'closeq':if(session.mode==='quick'){go('home')}else{const _answered=!!(cur&&session.used&&session.used[cur.i]);if(reboundT){clearTimeout(reboundT);reboundT=null}session.rebound=null;cur=null;clearInterval(timerId);if(_answered){finishTurn(false,'question closed \u00b7 turn passed')}else{render()}}break;
     case 'pick':if(cur&&cur.rebound&&!cur.revealed){const _q2=gameById(session.gid).qs[cur.i];cur.picked=i;if(i===_q2.a){addScore(session.teams[cur.to],5);sOk()}else sNo();endRebound(i===_q2.a,'');break}
     case 'pick':if(cur&&!cur.revealed){sPick();cur.picked=i;cur.revealed=true;clearInterval(timerId);cur.ans=i===gameById(session.gid).qs[cur.i].a;if(!cur.paid){cur.paid=1;var _q=gameById(session.gid).qs[cur.i];if(cur.ans)addScore(session.teams[cur.to],qBase(_q));else {var _b5=session.teams[session.turn].score;addScore(session.teams[session.turn],-qWrong());cur._ded=Math.max(0,_b5-session.teams[session.turn].score);}session.used[cur.i]=cur.ans?'ok':'no';session.marked={i:cur.i,picked:i,pickText:(gameById(session.gid).qs[cur.i].c||[])[i],ans:!!cur.ans,paid:1,to:cur.to,turn:session.turn};saveSession();if(!cur.ans&&!cur.rebound&&!cur.reboundDone&&session.teams.length>1){var _sp=session.special[cur.i];if(_sp&&!cur.spReturned){cur.spReturned=1;returnPowerUp(cur.i,_sp);}var _tt=session.teams[session.turn];startRebound(_tt.name+' -'+(cur._ded!==undefined?cur._ded:qWrong())+((cur._ded!==undefined&&cur._ded<qWrong())?' (score already at zero)':'')+' (wrong answer)');break;}}render();setTimeout(function(){var b=document.querySelector('[data-act="qcont"]');if(b)try{b.scrollIntoView({block:'nearest'})}catch(e){}},60)}break;
     case 'qcont':if(cur&&cur.resolved){cur.resolved=0;finishTurn(false,'');break}if(cur&&cur.afterRebound){cur.afterRebound=0;finishTurn(false,'');break}if(cur&&cur.revealed)resolveQ(cur.ans);break;
