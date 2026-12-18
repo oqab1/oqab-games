@@ -472,6 +472,38 @@ const modeName=m=>({board:'Board',quick:'Quick Fire',slides:'Slideshow'}[m]||m);
 
 /* setup */
 const SET_NOTES={};
+function renderRules(){
+  const g=gameById(S.gid);document.body.className='mode-bg';
+  const mode=S.rulesMode||settings.mode;
+  const tm=settings.timer?('The timer is '+settings.timer+' seconds per question.'):'The timer is off.';
+  let h='<div class="wrap"><div class="panel"><div class="topbar"><button class="b-dark" data-act="rules-back">\u2190 Back</button><h2>'+esc(g?g.title:'')+'</h2></div>';
+  h+='<div class="qcard"><div class="qtext" data-testid="rules"><b>'+(mode==='quick'?'Quick Fire':mode==='solo'?'Solo practice':'Board')+' \u2014 how this game runs</b>';
+  if(mode==='solo'){
+    h+='<ul style="margin:.6rem 0 0;line-height:1.6;padding-inline-start:1.2rem;text-align:left">'
+      +'<li>You answer every question in the set, in a shuffled order.</li>'
+      +'<li>+15 for a right answer, -5 for a wrong one. Your score never goes below zero.</li>'
+      +'<li>Every answer shows the right one and why.</li>'
+      +'<li>You can leave and continue later: the game saves on this device.</li></ul>';
+  }else if(mode==='quick'){
+    h+='<ul style="margin:.6rem 0 0;line-height:1.6;padding-inline-start:1.2rem;text-align:left">'
+      +'<li>Questions come one after another and the teams rotate, one question each.</li>'
+      +'<li>+15 for a right answer, -5 for a wrong one. Scores never go below zero.</li>'
+      +'<li>A wrong answer offers the next team a Rebound: 5 seconds to answer the same question for +5.</li>'
+      +'<li>'+tm+'</li>'
+      +'<li>Refreshing does not lose the game, and a question already answered is never paid twice.</li></ul>';
+  }else{
+    h+='<ul style="margin:.6rem 0 0;line-height:1.6;padding-inline-start:1.2rem;text-align:left">'
+      +'<li>Teams take turns picking a numbered tile. Each tile asks one question, and every tile gets asked.</li>'
+      +'<li>+15 for a right answer, -5 for a wrong one. Scores never go below zero.</li>'
+      +'<li>A wrong answer offers the next team a Rebound: 5 seconds for +5.</li>'
+      +(settings.surprise?'<li>Surprise tiles can hold a power-up (Steal, Power Swap, Freeze, Double or Nothing, 50:50, Shield) or a physical challenge. A challenge is worth +15 when the team does it, and the tile still asks its question.</li>':'')
+      +'<li>When the tiles left equal the number of teams, the closing round begins: each team answers one more question, every answer is worth +30 for a right answer and -10 for a wrong one, and hostile power-ups are off.</li>'
+      +'<li>'+tm+'</li>'
+      +'<li>Refreshing does not lose the game, and a question already answered is never paid twice.</li></ul>';
+  }
+  h+='</div><div class="actions" style="justify-content:center;margin-top:.8rem"><button class="b-dark big" data-act="rules-back">Back</button><button class="b-red big" data-act="rules-go" data-testid="rules-go">'+(mode==='solo'?'Start practising':'Start the game')+'</button></div></div></div></div>';
+  $('#app').innerHTML=h;window.scrollTo(0,0);
+}
 function renderSetup(){
   const g=gameById(S.gid);document.body.className='mode-bg';
   const n=settings.n;
@@ -507,6 +539,7 @@ function startGame(){
     chalPos.forEach(p=>challenge[order0[p]]=CHALLENGES[Math.floor(Math.random()*CHALLENGES.length)]);
   }
   
+  if(!settings.timer){for(const _fk in special){if(special[_fk]==='freeze')special[_fk]='shield'}}
   session={gid:g.id,mode:settings.mode,teams,used:{},turn:0,order:order0,pos:0,special,challenge,timer:settings.timer};
   saveSession();cur=null;S={screen:'play'};render();window.scrollTo(0,0);
   if(session.mode==='quick')openQ(session.order[0]);
@@ -557,10 +590,10 @@ function qCard(g){
       +'<div class="actions" style="justify-content:center"><button class="b-green big" data-act="dbl-safe">Play Safe (+15 / -5)</button>'
       +'<button class="b-red big" data-act="dbl-risk">Take the Risk (+30 / -10)</button></div></div>'}
 
-  const ch=session.challenge&&session.challenge[cur.i];
-  if(ch)return '<div class="qcard" data-testid="qcard"><div class="qtop"><span>Physical challenge \u00b7 <b style="color:'+COLORS[session.turn]+'">'+esc(session.teams[session.turn].name)+'</b></span><button class="b-dark" style="min-height:2rem;padding:.2rem .7rem" data-act="closeq">\u2715 Back</button></div><div class="chal" data-testid="challenge"><div class="chal-ico">\ud83c\udfc3</div><h2>'+esc(ch)+'</h2><p>Do it as a team, then tap Done.</p><div class="actions" style="justify-content:center"><button class="b-green big" data-act="chal-done" data-testid="chal-done">Done \u2713 +'+CHPTS+'</button><button class="b-dark big" data-act="chal-skip">Skip</button></div></div></div>';
+  const ch=session.challenge&&session.challenge[cur.i]&&!(session.chalDone&&session.chalDone[cur.i]);
+  if(ch)return '<div class="qcard" data-testid="qcard"><div class="qtop"><span>Physical challenge \u00b7 <b style="color:'+COLORS[session.turn]+'">'+esc(session.teams[session.turn].name)+'</b></span><button class="b-dark" style="min-height:2rem;padding:.2rem .7rem" data-act="closeq">\u2715 Back</button></div><div class="chal" data-testid="challenge"><div class="chal-ico">\ud83c\udfc3</div><h2>'+esc(ch)+'</h2><p>Do it as a team, then tap Done.</p><div class="actions" style="justify-content:center"><button class="b-green big" data-act="chal-done" data-testid="chal-done">Done \u2713 +15</button><button class="b-dark big" data-act="chal-skip">Skip</button></div></div></div>';
   const q=g.qs[cur.i];const sp=session.special[cur.i];
-  let h='<div class="qcard" data-testid="qcard"><div class="qtop"><span>Question '+(cur.i+1)+' · <b style="color:'+COLORS[session.turn]+'">'+esc(session.teams[session.turn].name)+'</b> · '+(q.p||15)+' pts'+(q.d&&DIFF[q.d]?' \u00b7 '+DIFF[q.d][0]:'')+'</span>'+(sp?'<span class="badge" title="'+esc(SPECIALS[sp][1])+'">'+SPECIALS[sp][0]+' '+esc(SPECIALS[sp][1])+'</span>':'')+(g.read?'<button class="b-dark" style="min-height:2rem;padding:.2rem .7rem" data-act="read" data-testid="readbtn">📖 Text</button>':'')+'<button class="b-dark" style="min-height:2rem;padding:.2rem .7rem" data-act="closeq">✕ Back</button></div>';
+  let h='<div class="qcard" data-testid="qcard"><div class="qtop"><span>Question '+(cur.i+1)+' · <b style="color:'+COLORS[session.turn]+'">'+esc(session.teams[session.turn].name)+'</b> · '+qBase(q)+' pts'+(q.d&&DIFF[q.d]?' \u00b7 '+DIFF[q.d][0]:'')+'</span>'+(sp?'<span class="badge" title="'+esc(SPECIALS[sp][1])+'">'+SPECIALS[sp][0]+' '+esc(SPECIALS[sp][1])+'</span>':'')+(g.read?'<button class="b-dark" style="min-height:2rem;padding:.2rem .7rem" data-act="read" data-testid="readbtn">📖 Text</button>':'')+'<button class="b-dark" style="min-height:2rem;padding:.2rem .7rem" data-act="closeq">✕ Back</button></div>';
   if(cur.rebound){const rt=session.teams[cur.reboundTo]||session.teams[session.turn];h+='<div class="sp-earn" data-testid="rebound" style="margin:.5rem 0">\u21a9 Rebound \u00b7 <b>'+esc(rt.name)+'</b> \u00b7 5 seconds for +5</div>'}
   if(session.timer)h+='<div class="timer"><div id="tbar"></div></div>';
   if(g.read&&readOpen)h+=readPanel(g.read,'play');
@@ -568,11 +601,24 @@ function qCard(g){
   const _keptWrong=(()=>{for(let k=0;k<q.c.length;k++)if(k!==q.a)return k;return -1})();
   q.c.forEach((c,i)=>{if(cur.fifty&&!cur.revealed&&i!==q.a&&i!==_keptWrong)return;const st=cur.revealed?(i===q.a?'right':i===cur.picked?'wrong':'dim'):(i===cur.picked?'picked':'idle');h+='<button class="ch" data-act="pick" data-i="'+i+'" data-s="'+st+'" '+(cur.revealed?'disabled':'')+'><i style="background:'+COLORS[i]+'">'+LET[i]+'</i><span>'+esc(c)+'</span></button>'});
   h+='</div>';
-  if(cur.revealed)h+=whyHTML(q,cur.picked);   if(cur.revealed)h+='<div class="actions"><span style="font-size:1.5rem" data-testid="verdict">'+(cur.reboundDone?(cur.picked===q.a?'<b style="color:#1c7d49">Rebound +5</b>':'<b style="color:#a63512">Rebound \u00b7 no points</b>'):(cur.picked===q.a?'<b style="color:#1c7d49">Correct +'+(q.p||15)+'</b>':'<b style="color:#a63512">Wrong -'+WRONG+'</b>'))+'</span><button class="b-blue big" data-act="qcont" data-testid="qcont">Next \u2192</button></div>';
+  if(cur.revealed)h+=whyHTML(q,cur.picked);   if(cur.revealed)h+='<div class="actions"><span style="font-size:1.5rem" data-testid="verdict">'+(cur.reboundDone?(cur.picked===q.a?'<b style="color:#1c7d49">Rebound +5</b>':'<b style="color:#a63512">Rebound \u00b7 no points</b>'):(cur.picked===q.a?'<b style="color:#1c7d49">Correct +'+qBase(q)+'</b>':'<b style="color:#a63512">Wrong -'+WRONG+'</b>'))+'</span><button class="b-blue big" data-act="qcont" data-testid="qcont">Next \u2192</button></div>';
   return h+'</div>';
 }
 function openQ(i){
   readOpen=false;cur={i,picked:null,revealed:false,to:session.turn};
+  const _mk=session.marked;
+  if(_mk&&_mk.i===i&&session.used&&session.used[i]){
+    if(session.rebound&&session.rebound.deadline){
+      const left=session.rebound.deadline-Date.now();
+      cur={i,picked:null,revealed:false,to:session.rebound.to,rebound:true,reboundTo:session.rebound.to,paid:1};
+      if(reboundT)clearTimeout(reboundT);
+      reboundT=setTimeout(function(){if(cur&&cur.rebound)endRebound(false,'no answer in 5 seconds')},Math.max(0,left));
+      render();return;
+    }
+    const _mq=gameById(session.gid).qs[i];const _pi=(_mk.pickText!==undefined&&_mk.pickText!==null)?(_mq.c||[]).indexOf(_mk.pickText):-1;
+    cur={i,picked:(_pi>=0?_pi:_mk.picked),revealed:true,ans:_mk.ans,paid:1,to:_mk.to,restored:true,resolved:!!(session.resolved&&session.resolved.i===i)};
+    render();return;
+  }
   cur.frozen=!!(session.frozen&&session.frozen[session.turn]);
   cur.halfMs=(cur.frozen&&session.timer)?Math.max(5,Math.floor(session.timer/2))*1000:0;
   if(session.timer){cur.t0=Date.now();clearInterval(timerId);timerId=setInterval(tickTimer,250)}
@@ -580,30 +626,33 @@ function openQ(i){
 }
 function tickTimer(){
   if(!cur||cur.revealed){clearInterval(timerId);return}
-  const left=session.timer*1000-(Date.now()-cur.t0);const bar=$('#tbar');
+  const _lim=cur.halfMs||session.timer*1000;
+  const left=_lim-(Date.now()-cur.t0);const bar=$('#tbar');
   if(cur.halfMs&&!cur.afterHalf&&(Date.now()-cur.t0)>=cur.halfMs){cur.afterHalf=1;render()}
   const fz=$('[data-testid=fzcount]');if(fz&&cur.halfMs){fz.textContent=Math.max(0,Math.ceil((cur.halfMs-(Date.now()-cur.t0))/1000))+'s'}
   if(bar){bar.style.width=Math.max(0,left/(session.timer*10))+'%';bar.style.background=left<5000?'#f5513e':'#2fb36a'}
   if(left<=5000&&left>0&&Math.floor(left/1000)!==cur.lastTick){cur.lastTick=Math.floor(left/1000);sTick()}
-  if(left<=0){clearInterval(timerId);sNo();revealQ()}
+  if(left<=0){clearInterval(timerId);sNo();cur.ans=false;cur.revealed=true;resolveQ(false)}
 }
 function revealQ(){if(!cur||cur.revealed)return;cur.revealed=true;clearInterval(timerId);render()}
 function returnPowerUp(from,kind){
   const g=gameById(session.gid);const order=session.order||[];
   const fromPos=order.indexOf(from);const open=[];
-  for(let p=0;p<order.length;p++){const i=order[p];if(i===from||session.used[i])continue;if(fromPos>=0&&Math.abs(p-fromPos)<=1)continue;open.push(i);}
+  for(let p=0;p<order.length;p++){const i=order[p];if(i===from||session.used[i])continue;if(session.special&&session.special[i])continue;if(session.challenge&&session.challenge[i])continue;if(fromPos>=0&&Math.abs(p-fromPos)<=1)continue;open.push(i);}
   if(!open.length)return false;
   const target=open[Math.floor(Math.random()*open.length)];
-  session.special[target]=kind;delete session.special[from];saveSession();return true;
+  session.special[target]=kind;delete session.special[from];session.spLog=(session.spLog||[]).concat([{kind,from,to:target,at:Date.now()}]);saveSession();return true;
 }
 function resolveQ(ok){
-  const g=gameById(session.gid);const q=g.qs[cur.i];const sp=session.special[cur.i];const base=q.p||15;
+  const g=gameById(session.gid);const q=g.qs[cur.i];const sp=session.special[cur.i];const base=qBase(q);
   const t=session.teams;
+  session.marked={i:cur.i,picked:cur.picked,pickText:(q.c||[])[cur.picked],ans:!!ok,paid:1,to:cur.to,turn:session.turn};
   session.used[cur.i]=ok?'ok':'no';
   if(!ok){
     sNo();
-    const tt=t[session.turn];if(!cur.paid){addScore(tt,-qWrong());cur.paid=1;}
-    let msg=tt.name+' -'+WRONG+' (wrong answer)';
+    const tt=t[session.turn];const _b4=tt.score;if(!cur.paid){addScore(tt,-qWrong());cur.paid=1;}
+    const _ded=Math.max(0,_b4-tt.score);
+    let msg=tt.name+' -'+_ded+(_ded<qWrong()?' (score already at zero)':'')+' (wrong answer)';
     if(sp&&!cur.spReturned){cur.spReturned=1;returnPowerUp(cur.i,sp);}
     if(!cur.reboundDone&&session.teams.length>1){startRebound(msg);return}
     finishTurn(false,msg);return;
@@ -623,16 +672,18 @@ function finishTurn(bonus,msg){
     session.turn=(session.turn+1)%t.length;
   }else msg+=' \u00b7 bonus turn!';
   if(session.mode==='quick')session.pos++;
-  cur=null;clearInterval(timerId);saveSession();toast(msg);
+  session.marked=null;session.resolved=null;cur=null;clearInterval(timerId);saveSession();toast(msg);
   const total=g.qs.length;
-  if(Object.keys(session.used).length>=total&&session.mode==='quick'){return endGame()}
+  if(Object.keys(session.used).length>=total){return endGame()}
   if(session.mode==='quick'){render();openQ(session.order[session.pos]);return}
-  if(!session.finalFive&&(total-Object.keys(session.used).length)<=5&&(total-Object.keys(session.used).length)>0){session.finalFive=true;S={screen:'finalfive'};saveSession();render();return}
+  const _left=total-Object.keys(session.used).length;
+  if(!session.finalFive&&_left===t.length&&_left>0){session.finalFive=true;S={screen:'finalfive'};saveSession();render();return}
   render();
 }
 function startRebound(msg){
   const t=session.teams;const from=session.turn;const to=(from+1)%t.length;
-  session.rebound={from,to,msg};cur.rebound=true;cur.reboundTo=to;cur.picked=null;cur.revealed=false;cur.to=to;
+  session.resolved={i:cur.i,to:cur.to};
+  session.rebound={from,to,msg,deadline:Date.now()+5000};cur.rebound=true;cur.reboundTo=to;cur.picked=null;cur.revealed=false;cur.to=to;
   saveSession();render();
   if(reboundT)clearTimeout(reboundT);
   reboundT=setTimeout(()=>{if(cur&&cur.rebound)endRebound(false,'no answer in 5 seconds')},5000);
@@ -645,13 +696,13 @@ function endRebound(scored,note){
 }
 function renderFinalFive(){
   document.body.className='play';
-  const g=gameById(session.gid);const t=session.teams.slice().sort((a,b)=>b.score-a.score);
+  const g=gameById(session.gid);const t=session.teams.slice().sort((a,b)=>b.score-a.score);const _ffLeft=(g?g.qs.length:0)-Object.keys(session.used||{}).length;
   const gap=t.length>1?(t[0].score-t[1].score):0;
-  $('#app').innerHTML='<div class="wrap" style="text-align:center"><div class="hero" style="margin:0 -.75rem"><h1 data-testid="finalfive">THE FINAL FIVE</h1><p>'+esc(g?g.title:'')+'</p></div>'
-    +'<div class="qcard"><div class="qtext">Five tiles left. Every answer is now worth double: +30 for a right answer, -10 for a wrong one. Hostile power-ups are off.</div>'
+  $('#app').innerHTML='<div class="wrap" style="text-align:center"><div class="hero" style="margin:0 -.75rem"><h1 data-testid="finalfive">THE CLOSING ROUND</h1><p>'+esc(g?g.title:'')+'</p></div>'
+    +'<div class="qcard"><div class="qtext" data-testid="fftext">'+_ffLeft+' tiles left, one for each of the '+t.length+' teams. Every answer is now worth double: +30 for a right answer, -10 for a wrong one. Hostile power-ups are off.</div>'
     +'<div class="teams" style="justify-content:center">'+t.map((x,i)=>'<div class="team"><div class="tn">'+esc(x.name)+'</div><div class="sc">'+x.score+'</div></div>').join('')+'</div>'
     +'<p class="small" data-testid="gap">'+(t.length>1?('Gap between first and second: '+gap+' points'):'One team on the board')+'</p>'
-    +'<div class="actions" style="justify-content:center"><button class="b-red big" data-act="finalfive-go">Start the final five</button></div></div></div>';
+    +'<div class="actions" style="justify-content:center"><button class="b-red big" data-act="finalfive-go">Start the closing round</button></div></div></div>';
 }
 function spModal(){
   const t=session.teams;const sp=cur.sp;
@@ -670,7 +721,7 @@ function spModal(){
     inner='<p class="sp-hint"><b>Pick a team below to continue.</b></p><p><b>'+esc(t[cur.to].name)+'</b> earned Power Swap. Pick a team that is ahead: scores are exchanged when the gap is 30 or less, otherwise 30 points move to you. Never below zero, once per game, and not in the final five.</p>'
       +(tg.length?'<div class="sp-teams">'+tg.map(i=>'<button class="b-dark sp-t" data-act="sp-swap" data-i="'+i+'"><span>'+esc(t[i].name)+'</span><b>'+(t[i].score-t[cur.to].score<=30?('swap: '+t[cur.to].score+' \u2194 '+t[i].score):('move 30: '+t[i].score+' \u2192 '+(t[i].score-30)))+'</b></button>').join('')+'</div>'
                 :'<p class="small">No team is ahead of you, so Power Swap becomes a +15 bonus.</p>')
-      +'<div class="actions" style="justify-content:center;margin-top:.8rem"><button class="b-green big" data-act="sp-swap-bonus">Take the +15 bonus</button><button class="b-dark big" data-act="sp-cancel">Cancel (no swap)</button></div>';
+      +'<div class="actions" style="justify-content:center;margin-top:.8rem">'+(tg.length?'':'<button class="b-green big" data-act="sp-swap-bonus">Take the +15 bonus</button>')+'<button class="b-dark big" data-act="sp-cancel">Cancel (no swap)</button></div>';
   }else if(sp==='freeze'){
     const tg=spTargets('freeze');
     inner='<p class="sp-hint"><b>Pick a team below to continue.</b></p><p>'+esc(cur.spMsg)+'<br>Choose a team to freeze: they still play their next turn, but with half the timer. A correct answer scores the normal +15, exactly as it does without the freeze.</p>'
@@ -835,6 +886,7 @@ function render(){
   const s=S.screen;
   if(s==='home')renderHome();
   else if(s==='setup')renderSetup();
+  else if(s==='rules')renderRules();
   else if(s==='choose')renderChoice();
   else if(s==='solo'&&solo)renderSolo();
   else if(s==='solo-end'&&solo)renderSoloEnd();
@@ -885,25 +937,27 @@ document.addEventListener('click',e=>{
     case 'lockdone':S.lockDlg=false;render();break;
     case 'lockcancel':S.lockDlg=false;render();break;
     case 'lockok':{const isT=!!(window.OQTeacher&&OQTeacher.state&&OQTeacher.state.isTeacher);if(isT){unlocked=true;S.lockDlg=true;render();toast('Unlocked \u2014 editing is on')}else{toast('Sign in as the teacher first, in the header')}break}
-    case 'resume':S={screen:'play'};cur=null;render();window.scrollTo(0,0);if(session.mode==='quick'&&session.pos<session.order.length)openQ(session.order[session.pos]);break;
+    case 'resume':S={screen:'play'};cur=null;render();window.scrollTo(0,0);if(session.mode==='quick'&&session.pos<session.order.length)openQ(session.order[session.pos]);else if(session.mode==='board'&&session.marked&&session.used&&session.used[session.marked.i])openQ(session.marked.i);break;
     case 'discard':session=null;saveSession();render();break;
     case 'setup':go('setup',{gid:id||S.gid});break;
     case 'choose':go('choose',{gid:id});break;
-    case 'solo':startSolo();break;
+    case 'solo':S={screen:'rules',gid:S.gid,rulesMode:'solo'};render();break;
     case 'solo-pick':{if(!solo||solo.revealed)return;const g=gameById(solo.gid);const q=g.qs[solo.order[solo.pos]];solo.picked=i;solo.revealed=true;if(i===q.a){solo.right++;sOk();}else sNo();render();break}
     case 'solo-next':{const g=gameById(solo.gid);if(solo.pos>=g.qs.length-1){S={screen:'solo-end',gid:g.id};render();}else{solo.pos++;solo.picked=null;solo.revealed=false;render();window.scrollTo(0,0);}break}
     case 'solo-again':startSolo();break;
     case 'solo-quit':{S={screen:'solo-end',gid:solo.gid};render();break}
     case 'mode':settings.mode=b.dataset.m;saveSettings();render();break;
     case 'teams':settings.n=Math.max(2,Math.min(10,settings.n+(+b.dataset.d)));saveSettings();render();break;
-    case 'start':startGame();break;
+    case 'start':S={screen:'rules',gid:S.gid,rulesMode:settings.mode};render();break;
+    case 'rules-back':S={screen:'setup',gid:S.gid};render();break;
+    case 'rules-go':if(S.rulesMode==='solo'){startSolo()}else{startGame()}break;
     case 'tile':{sClick();const sp0=session&&session.special&&session.special[i];openQ(i);if(sp0==='double'){cur.dbl='pending';armDbl();render();break}if(sp0==='fifty'){cur.fifty=1;render();break}if(sp0)setTimeout(sPower,150);break}
     case 'nextq':openQ(session.order[session.pos]);break;
     case 'read':readOpen=!readOpen;render();break;
     case 'closeq':if(session.mode==='quick'){go('home')}else{cur=null;clearInterval(timerId);render()}break;
     case 'pick':if(cur&&cur.rebound&&!cur.revealed){const _q2=gameById(session.gid).qs[cur.i];cur.picked=i;if(i===_q2.a){addScore(session.teams[cur.to],5);sOk()}else sNo();endRebound(i===_q2.a,'');break}
-    case 'pick':if(cur&&!cur.revealed){sPick();cur.picked=i;cur.revealed=true;clearInterval(timerId);cur.ans=i===gameById(session.gid).qs[cur.i].a;if(!cur.paid){cur.paid=1;var _q=gameById(session.gid).qs[cur.i];if(cur.ans)addScore(session.teams[cur.to],qBase(_q));else addScore(session.teams[session.turn],-qWrong());session.used[cur.i]=cur.ans?'ok':'no';saveSession();if(!cur.ans&&!cur.rebound&&!cur.reboundDone&&session.teams.length>1){var _sp=session.special[cur.i];if(_sp&&!cur.spReturned){cur.spReturned=1;returnPowerUp(cur.i,_sp);}var _tt=session.teams[session.turn];startRebound(_tt.name+' -'+WRONG+' (wrong answer)');break;}}render();setTimeout(function(){var b=document.querySelector('[data-act="qcont"]');if(b)try{b.scrollIntoView({block:'nearest'})}catch(e){}},60)}break;
-    case 'qcont':if(cur&&cur.afterRebound){cur.afterRebound=0;finishTurn(false,'');break}if(cur&&cur.revealed)resolveQ(cur.ans);break;
+    case 'pick':if(cur&&!cur.revealed){sPick();cur.picked=i;cur.revealed=true;clearInterval(timerId);cur.ans=i===gameById(session.gid).qs[cur.i].a;if(!cur.paid){cur.paid=1;var _q=gameById(session.gid).qs[cur.i];if(cur.ans)addScore(session.teams[cur.to],qBase(_q));else {var _b5=session.teams[session.turn].score;addScore(session.teams[session.turn],-qWrong());cur._ded=Math.max(0,_b5-session.teams[session.turn].score);}session.used[cur.i]=cur.ans?'ok':'no';session.marked={i:cur.i,picked:i,pickText:(gameById(session.gid).qs[cur.i].c||[])[i],ans:!!cur.ans,paid:1,to:cur.to,turn:session.turn};saveSession();if(!cur.ans&&!cur.rebound&&!cur.reboundDone&&session.teams.length>1){var _sp=session.special[cur.i];if(_sp&&!cur.spReturned){cur.spReturned=1;returnPowerUp(cur.i,_sp);}var _tt=session.teams[session.turn];startRebound(_tt.name+' -'+(cur._ded!==undefined?cur._ded:qWrong())+((cur._ded!==undefined&&cur._ded<qWrong())?' (score already at zero)':'')+' (wrong answer)');break;}}render();setTimeout(function(){var b=document.querySelector('[data-act="qcont"]');if(b)try{b.scrollIntoView({block:'nearest'})}catch(e){}},60)}break;
+    case 'qcont':if(cur&&cur.resolved){cur.resolved=0;finishTurn(false,'');break}if(cur&&cur.afterRebound){cur.afterRebound=0;finishTurn(false,'');break}if(cur&&cur.revealed)resolveQ(cur.ans);break;
     case 'check':revealQ();break;
     case 'to':cur.to=i;render();break;
     case 'okay':resolveQ(true);break;
@@ -912,14 +966,11 @@ document.addEventListener('click',e=>{
     case 'dbl-safe':{if(cur&&cur.dbl==='pending'){disarmDbl();cur.dbl='safe';render()}break}
     case 'dbl-risk':{if(cur&&cur.dbl==='pending'){disarmDbl();cur.dbl='risk';render()}break}
     case 'sp-swap-bonus':{addScore(session.teams[cur.to],15);finishTurn(false,cur.spMsg+' · Power Swap paid a +15 bonus');break}
-    case 'chal-done':{const t=session.teams[session.turn];addScore(t,CHPTS);session.used[cur.i]='ok';finishTurn(false,t.name+' +'+CHPTS+' (challenge done)');break}
-    case 'chal-skip':{const _ct=session.teams[session.turn];addScore(_ct,-CHWRONG);session.used[cur.i]='skip';finishTurn(false,_ct.name+' -'+CHWRONG+' (challenge missed)');break}
+    case 'chal-done':{const t=session.teams[session.turn];addScore(t,15);session.chalDone=session.chalDone||{};session.chalDone[cur.i]=1;saveSession();toast(t.name+' +15 (challenge done) \u00b7 now the question');openQ(cur.i);break}
+    case 'chal-skip':{const _ct=session.teams[session.turn];addScore(_ct,-CHWRONG);session.chalDone=session.chalDone||{};session.chalDone[cur.i]=1;saveSession();toast(_ct.name+' -'+CHWRONG+' (challenge missed) \u00b7 now the question');openQ(cur.i);break}
     case 'sp-target':{disarmSp();const tt=session.teams;if(shieldBlock(i)){session.lastHostile=i;saveSession();finishTurn(false,cur.spMsg+' \u00b7 '+tt[i].name+'\u2019s shield blocked the steal');break}const qq=gameById(session.gid).qs[cur.i];const s=Math.min(qq.p||15,Math.max(0,tt[i].score));tt[i].score-=s;addScore(tt[cur.to],s);session.lastHostile=i;session.hitCount=session.hitCount||{};session.hitCount[i]=(session.hitCount[i]||0)+1;finishTurn(false,cur.spMsg+' \u00b7 stole '+s+' from '+tt[i].name+' ('+tt[i].score+' now)');break}
-    case 'sp-cancel':{disarmSp();const gg2=gameById(session.gid);const base2=(gg2&&gg2.qs[cur.i].p)||15;const t2=session.teams;
-      if(cur.sp==='swap'){addScore(t2[cur.to],base2);finishTurn(false,t2[cur.to].name+' +'+base2+' (swap cancelled)')}
-      else finishTurn(false,'Power-up cancelled');
-      break}
-    case 'sp-swap':{const tt=session.teams;const me=tt[cur.to];const other=tt[i];if(shieldBlock(i)){session.lastHostile=i;saveSession();finishTurn(false,cur.spMsg+' \u00b7 '+other.name+'\u2019s shield blocked the swap');break}const gap=other.score-me.score;if(gap<=0){addScore(me,15);finishTurn(false,cur.spMsg+' \u00b7 no team ahead, so Power Swap paid +15');break}if(gap<=30){const a=me.score,b=other.score;me.score=b;other.score=a;session.swapUsed=true;session.lastHostile=i;session.hitCount=session.hitCount||{};session.hitCount[i]=(session.hitCount[i]||0)+1;finishTurn(false,cur.spMsg+' \u00b7 scores swapped with '+other.name+' ('+me.name+' '+me.score+', '+other.name+' '+other.score+')');}else{addScore(me,30);addScore(other,-30);session.swapUsed=true;session.lastHostile=i;session.hitCount=session.hitCount||{};session.hitCount[i]=(session.hitCount[i]||0)+1;finishTurn(false,cur.spMsg+' \u00b7 30 points moved from '+other.name+' to '+me.name);}break}
+    case 'sp-cancel':{disarmSp();finishTurn(false,'Power-up cancelled \u00b7 scores unchanged');break}
+    case 'sp-swap':{const tt=session.teams;const me=tt[cur.to];const other=tt[i];if(shieldBlock(i)){session.lastHostile=i;saveSession();finishTurn(false,cur.spMsg+' \u00b7 '+other.name+'\u2019s shield blocked the swap');break}const gap=other.score-me.score;if(gap<=0){finishTurn(false,cur.spMsg+' \u00b7 no team ahead, no swap');break}if(gap<=30){const a=me.score,b=other.score;me.score=b;other.score=a;session.swapUsed=true;session.lastHostile=i;session.hitCount=session.hitCount||{};session.hitCount[i]=(session.hitCount[i]||0)+1;finishTurn(false,cur.spMsg+' \u00b7 scores swapped with '+other.name+' ('+me.name+' '+me.score+', '+other.name+' '+other.score+')');}else{addScore(me,30);addScore(other,-30);session.swapUsed=true;session.lastHostile=i;session.hitCount=session.hitCount||{};session.hitCount[i]=(session.hitCount[i]||0)+1;finishTurn(false,cur.spMsg+' \u00b7 30 points moved from '+other.name+' to '+me.name);}break}
     case 'sp-freeze':{const tt2=session.teams;if(shieldBlock(i)){session.lastHostile=i;saveSession();finishTurn(false,cur.spMsg+' \u00b7 '+tt2[i].name+'\u2019s shield blocked the freeze');break}session.frozen=session.frozen||{};session.frozen[i]=true;session.lastHostile=i;session.hitCount=session.hitCount||{};session.hitCount[i]=(session.hitCount[i]||0)+1;finishTurn(false,cur.spMsg+' \u00b7 '+tt2[i].name+' is frozen: next turn on half the timer');break}
     case 'turn':session.turn=i;saveSession();render();break;
     case 'adj':session.teams[i].score+=(+b.dataset.d);saveSession();render();break;
