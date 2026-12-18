@@ -413,6 +413,7 @@ function heroHTML(){
   return '<div class="hero"><img class="oq-avatar hero-av" src="photo-192.webp" srcset="photo-96.webp 96w, photo-192.webp 192w" sizes="64px" width="64" height="64" alt="Mr. Ahmed Oqab" decoding="async"><h1>Make your own quiz</h1><p>Paste your questions, check every line, then play. Right answer +15, wrong answer -15, and every answer has a reason.</p></div>';
 }
 
+var PROMPT = "You are writing a multiple-choice quiz for a Grade 7 English class.\n\nTopic: [write your topic here]\n\nWrite exactly 30 questions on that topic.\n\nRules:\n1. Exactly 30 questions, in order. Do not number them.\n2. Every question has four options and only one correct answer.\n3. Nothing may be answered by typing a word: every question must be answerable by choosing one of the four options.\n4. Use American spelling, and keep the English simple and clear.\n5. Do not make the correct answer the longest option every time, and vary which letter is correct.\n6. Nothing about romance, and nothing against religion or culture.\n\nReturn only the questions, in exactly this format, with one blank line between questions, nothing before the first Q: and nothing after the last WHY:.\n\nQ: the question text\nA) first option\nB) second option\nC) third option\nD) fourth option\nANSWER: B\nWHY: one short sentence saying why that answer is right";
 function pasteHTML(){
   return heroHTML()+'<div class="wrap">'+
   '<div class="qcard">'+
@@ -425,6 +426,13 @@ function pasteHTML(){
     '<details class="fmt"><summary>Show the format</summary><pre>Q: What is the past simple of "go"?\nA) goed\nB) went\nC) gone\nD) going\nANSWER: B\nWHY: "Went" is the past simple form of "go".</pre></details>'+
     '<textarea id="ta" class="paste" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Paste your questions here" placeholder="Q: your question\nA) option\nB) option\nC) option\nD) option\nANSWER: B\nWHY: one short explanation"></textarea>'+
     '<div class="actions"><button class="b-dark" data-act="example">Try an example</button><button class="b-dark" data-act="clear">Clear</button><span class="sp"></span><button class="b-blue big" id="playbtn" data-act="play" disabled>Play my quiz</button></div>'+
+  '</div>'+
+  '</div>'+
+  '<div class="qcard" style="margin-top:1rem">'+
+    '<div class="qtop"><span><b>Get 30 questions from ChatGPT</b></span><span class="pill">Paste it, then paste the answer back</span></div>'+
+    '<p class="hint">Copy this, change only the topic line, and send it to ChatGPT. Paste what comes back into the box above.</p>'+
+    '<pre id="aiprompt" style="white-space:pre-wrap;word-break:break-word;font-size:.86rem;background:#fffdf7;border:1px solid #d9d1c0;border-radius:.5rem;padding:.7rem;margin:0;overflow:visible">'+esc(PROMPT)+'</pre>'+
+    '<div class="actions"><button class="b-green" data-act="copyai">Copy the prompt</button><span class="hint" id="copyaistate"></span></div>'+
   '</div>'+
   '<div class="qcard" id="status" aria-live="polite"></div>'+
   '<p class="more"><a href="how-to-make-a-quiz.html">How to make a quiz</a> - the format, a prompt for an AI, and the steps. <a href="#" data-act="teacher" style="margin-left:.6rem">Teacher: saved quizzes</a></p>'+
@@ -483,12 +491,15 @@ function endHTML(){
   '<p style="text-align:center;margin:.2rem 0 0">'+S.correct+' of '+n+' correct. Right +'+PTS+', wrong -'+WRONG+'.</p>'+
   '<p class="hint" id="savestate" style="text-align:center;margin:.7rem 0 0">'+esc(S.saveMsg||'')+'</p>'+
   '<div style="margin-top:1rem;padding-top:.8rem;border-top:1px dashed #d9d1c0;text-align:left">'+
-    '<b>Save to Student Quizzes</b>'+
+    '<label style="display:flex;gap:.55rem;align-items:flex-start;font-weight:700;margin:.2rem 0 .4rem"><input type="checkbox" id="pubswitch" style="margin-top:.25rem"><span>Make this quiz visible to students</span></label>'+
+    '<p class="hint" style="margin:.1rem 0 .5rem" id="pubhint">Off by default. While it is off nothing leaves this device and no one else can see the quiz.</p>'+
+    '<div id="pubbox" hidden>'+
+    '<b>Send it to Mr. Ahmed to check</b>'+
     '<p class="hint" style="margin:.25rem 0 .6rem">Pick the section and the grade. Mr. Ahmed checks every quiz before it appears.</p>'+
     '<div class="actions" style="justify-content:flex-start">'+
       '<label class="hint">Section <select id="secsubj">'+SUBJECTS.map(function(x){return '<option>'+esc(x)+'</option>'}).join('')+'</select></label>'+
       '<label class="hint">Grade <select id="secgrade">'+GRADES.map(function(x){return '<option>'+esc(x)+'</option>'}).join('')+'</select></label>'+
-      '<button class="b-green" data-act="saveq">Save to Student Quizzes</button>'+
+      '<button class="b-green" data-act="saveq">Send it to Mr. Ahmed</button>'+
     '</div>'+
     '<div id="signbox" hidden style="margin-top:.5rem;padding:.6rem;border:1px solid #d9d1c0;border-radius:.5rem;background:#fffdf7">'+
       '<b>Sign in to send it to Mr. Ahmed</b>'+
@@ -498,6 +509,7 @@ function endHTML(){
         '<label class="hint">PIN <input id="stpin" type="password" autocomplete="current-password" style="font:inherit;padding:.4rem;border:1px solid #d9d1c0;border-radius:.4rem;width:7rem"></label>'+
         '<button class="b-green" data-act="signsend">Sign in and send</button>'+
       '</div>'+
+    '</div>'+
     '</div>'+
     '<p class="hint" id="quizsavestate">'+esc(S.quizSaveMsg||'')+'</p>'+
   '</div>'+
@@ -762,12 +774,16 @@ function saveQuiz(){
 }
 
 var T={cloud:[],local:[],msg:''};
+function deviceTeacher(){
+  try{return !!localStorage.getItem('oq_teacher_uid')}catch(e){return false}
+}
 function unlocked(){try{return sessionStorage.getItem('oqg.teacher.unlocked')==='1'}catch(e){return false}}
 function teacherHTML(){
   if(!unlocked()){
     return '<div class="wrap"><div class="qcard"><div class="qtop"><span>Teacher</span><span class="pill">Saved quizzes</span></div>'+
     '<p class="hint">Sign in as the teacher on the main site, then come back to this page to see every quiz saved from this site.</p>'+
-    '<div class="actions"><a class="b-blue big" href="https://oqab1.github.io/" target="_blank" rel="noopener">Sign in on the main site</a><button class="b-dark" data-act="edit">\u2190 Back</button></div>'+
+    '<div class="actions">'+(deviceTeacher()?'<button class="b-green big" data-act="unlock">Open my saved quizzes on this device</button>':'')+'<a class="b-blue big" href="https://oqab1.github.io/" target="_blank" rel="noopener">Sign in on the main site</a><button class="b-dark" data-act="edit">\u2190 Back</button></div>'+
+    (deviceTeacher()?'<p class="hint">This device was signed in as the teacher before, so you can open the saved list here without signing in again.</p>':'')+
     '<p class="hint" id="terr" style="color:#a63512"></p></div></div>';
   }
   return '<div class="wrap"><div class="qcard"><div class="qtop"><span>Saved quizzes</span><span class="pill">Teacher</span></div>'+
@@ -861,6 +877,11 @@ document.addEventListener('click',function(e){
   if(act==='saveq'){try{saveToStudentQuizzes()}catch(err){var es=document.getElementById('quizsavestate');if(es)es.textContent='Save failed: '+(err&&err.message?err.message:err);}return}
   if(act==='signsend'){signInAndSend();return}
   if(act==='copy'){copyLink();return}
+  if(act==='copyai'){var el=document.getElementById('aiprompt');var st=document.getElementById('copyaistate');
+    var txt=el?el.textContent:PROMPT;
+    try{navigator.clipboard.writeText(txt).then(function(){if(st)st.textContent='Copied. Paste it into ChatGPT.';},function(){if(st)st.textContent='Press Ctrl+C to copy the box.';});}
+    catch(err){if(st)st.textContent='Press Ctrl+C to copy the box.';}
+    return}
   if(act==='startlink'){startQuiz(S.quiz);return}
   if(act==='addlib'){addLinkToLibrary();return}
   if(act==='teacher'){e.preventDefault();openSaved();return}
@@ -869,6 +890,16 @@ document.addEventListener('click',function(e){
   if(act==='playsaved'){playSaved(el.getAttribute('data-id'));return}
 });
 
+document.addEventListener('change',function(e){
+  var id=e.target&&e.target.id;
+  if(id==='pubswitch'){
+    var box=document.getElementById('pubbox'), hint=document.getElementById('pubhint');
+    if(box) box.hidden=!e.target.checked;
+    if(hint) hint.textContent = e.target.checked
+      ? 'On. The quiz can now be sent to Mr. Ahmed; he still checks it before any student sees it.'
+      : 'Off by default. While it is off nothing leaves this device and no one else can see the quiz.';
+  }
+});
 document.addEventListener('input',function(e){
   var id=e.target&&e.target.id;
   if(id==='ta'){S.text=e.target.value;updateCheck();saveDraft()}
