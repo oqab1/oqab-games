@@ -261,12 +261,18 @@ pre.prompt{background:#f3eee2;border-radius:.5rem;padding:.7rem;white-space:pre-
 </div>
 <div id="app"></div>
 
+<script src="/shared/live-contract.js"></script>
+<script src="/shared/uqe.js"></script>
 <script>
 (function(){
 'use strict';
+var UQE = !!(window.OQE && OQE.flagOn());
 var LET='ABCD';
 var COLORS=['#f5513e','#1a8fd6','#2fb36a','#f2a900'];
 var PTS=15, WRONG=15, MAXQ=100, MAXTXT=600;
+/* Unified flag: a frozen session overrides the page constants; flag off keeps them. */
+function ptsNow(){return (S&&S.run&&S.run.settings)?S.run.settings.solo.correct:PTS}
+function wrongNow(){return (S&&S.run&&S.run.settings)?(-S.run.settings.solo.wrong):WRONG}
 var FB_KEY='AIzaSyD5W-faAaLUt4Y1ZcRBNBEp--IemmTcGzc';  /* cloud save is off until the Firebase key is restricted; quizzes save to this device and to the Quiz Games library */
 var FB_PROJ='english-vocabulary-53522';
 var FB_COL='quiz_saves';
@@ -468,8 +474,8 @@ function playHTML(){
   var q=S.quiz[S.i],n=S.quiz.length;
   var h='<div class="wrap"><div class="topbar"><button class="b-dark" data-act="edit">\u2190 Edit</button><h2>'+esc(S.title||'My quiz')+'</h2>'+
     '<span class="pill">Question '+(S.i+1)+' of '+n+'</span><span class="pill">Score '+(S.score>0?'+':'')+S.score+'</span>'+
-    '<button class="b-red endbtn" data-act="finish">'+(S.i+1>=n?'Results':'End')+'</button></div>';
-  h+='<div class="qcard"><div class="qtop"><span>Question '+(S.i+1)+' \u00b7 '+PTS+' pts</span><span>Made by '+esc(S.author||'a student')+'</span></div>';
+    ((window.OQE&&OQE.flagOn())?'<button class="b-dark endbtn" data-act="changemode" data-testid="creator-change-mode">Change mode</button>':'')+'<button class="b-red endbtn" data-act="finish">'+(S.i+1>=n?'Results':'End')+'</button></div>';
+  h+='<div class="qcard"><div class="qtop"><span>Question '+(S.i+1)+' \u00b7 '+ptsNow()+' pts</span><span>Made by '+esc(S.author||'a student')+'</span></div>';
   h+='<div class="qtext">'+esc(q.q)+'</div><div class="choices">';
   q.opts.forEach(function(t,i){
     var st=S.revealed?(i===q.a?'right':i===S.picked?'wrong':'dim'):(i===S.picked?'picked':'idle');
@@ -478,7 +484,7 @@ function playHTML(){
   h+='</div>';
   if(S.revealed){
     h+=qwhyHTML(q,S.picked);
-    h+='<div class="actions"><span style="font-size:1.5rem">'+(S.picked===q.a?'<b style="color:#1c7d49">Correct +'+PTS+'</b>':'<b style="color:#a63512">Wrong -'+WRONG+'</b>')+'</span><button class="b-blue big" data-act="next">'+(S.i+1>=n?'See my score \u2192':'Next \u2192')+'</button></div>';
+    h+='<div class="actions"><span style="font-size:1.5rem">'+(S.picked===q.a?'<b style="color:#1c7d49">Correct +'+ptsNow()+'</b>':'<b style="color:#a63512">Wrong '+(-wrongNow())+'</b>')+'</span><button class="b-blue big" data-act="next">'+(S.i+1>=n?'See my score \u2192':'Next \u2192')+'</button></div>';
   }
   return h+'</div></div>';
 }
@@ -488,7 +494,7 @@ function endHTML(){
   return '<div class="wrap"><div class="qcard">'+
   '<div class="qtop"><span>Finished</span><span>Made by '+esc(S.author||'a student')+'</span></div>'+
   '<div class="qtext">Your score: '+S.score+'</div>'+
-  '<p style="text-align:center;margin:.2rem 0 0">'+S.correct+' of '+n+' correct. Right +'+PTS+', wrong -'+WRONG+'.</p>'+
+  '<p style="text-align:center;margin:.2rem 0 0">'+S.correct+' of '+n+' correct. Right +'+ptsNow()+', wrong '+(-wrongNow())+'.</p>'+
   '<p class="hint" id="savestate" style="text-align:center;margin:.7rem 0 0">'+esc(S.saveMsg||'')+'</p>'+
   '<div style="margin-top:1rem;padding-top:.8rem;border-top:1px dashed #d9d1c0;text-align:left">'+
     '<label style="display:flex;gap:.55rem;align-items:flex-start;font-weight:700;margin:.2rem 0 .4rem"><input type="checkbox" id="pubswitch" style="margin-top:.25rem"><span>Make this quiz visible to students</span></label>'+
@@ -517,6 +523,16 @@ function endHTML(){
   '<div id="sharebox"></div></div></div>';
 }
 
+function chooserHTMLPage(){
+  var qs=(S.quiz||[]).map(function(q){return {stem:q.q,options:q.opts,correctIndex:q.a,why:q.why}});
+  return '<div class="wrap">'+
+    OQE.chooserHTML({id:S.teamGid||'myoq',title:S.title||'My quiz',subject:'',questions:qs})+
+    '<div class="actions" style="justify-content:center"><button class="b-dark" data-act="edit">\u2190 Back to my quiz</button>'+
+      ((window.OQE&&OQE.flagOn())?'<button class="b-green" data-act="savefile" data-testid="save-file">Save the quiz as a file</button>':'')+'</div>'+
+    '<p class="hint" id="filestate" style="text-align:center;margin:.5rem 0 0"></p>'+
+    '</div>';
+}
+
 function linkHTML(){
   return '<div class="wrap"><div class="qcard">'+
   '<div class="qtop"><span>A quiz from a friend</span><span class="pill">'+qn(S.quiz.length)+'</span></div>'+
@@ -540,6 +556,12 @@ function render(){
   var app=$('#app');
   if(S.screen==='play'||S.screen==='end'){document.body.className='play';app.innerHTML=S.screen==='play'?playHTML():endHTML();return}
   document.body.className='';
+  if(S.screen==='chooser'){app.innerHTML=chooserHTMLPage();OQE.wireChooser(app,function(which){
+    if(which==='solo'){S.run=OQE.freeze('solo',S.title||'myoq');startQuiz(S.quiz);return}
+    if(!S.teamGid)addTeamGame();
+    S.run=OQE.freeze('team',S.teamGid||S.title||'myoq');
+    if(S.teamGid)location.href='team-vocab-unit8.html?g='+encodeURIComponent(S.teamGid);
+  });return}
   if(S.screen==='link'){app.innerHTML=linkHTML();return}
   if(S.screen==='bad'){app.innerHTML=badHTML();return}
   if(S.screen==='saved'){app.innerHTML=teacherHTML();return}
@@ -563,7 +585,7 @@ function pick(i){
   if(S.revealed||!S.quiz)return;
   var q=S.quiz[S.i];
   S.picked=i;S.revealed=true;
-  if(i===q.a){S.score+=PTS;S.correct++}else{S.score-=WRONG}
+  if(i===q.a){S.score+=ptsNow();S.correct++}else{S.score-=wrongNow()}
   render();
 }
 
@@ -709,6 +731,25 @@ function copyLink(){
   function done(){var c=$('#copied');if(c)c.textContent='Copied.'}
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(done,function(){inp.select();try{document.execCommand('copy');done()}catch(e){}}) }
   else{inp.select();try{document.execCommand('copy');done()}catch(e){}}
+}
+
+function saveFile(){
+  /* A file the teacher can carry to another device: questions only, no author,
+     no class, no account name. Import a quiz checks it before it can be used. */
+  if(!(window.OQE&&OQE.flagOn()))return;
+  if(!S.quiz||!S.quiz.length){var e0=$('#filestate');if(e0)e0.textContent='Make the quiz first, then save the file.';return}
+  var snap=OQE.snapshot({id:'',title:S.title||'My quiz',questions:(S.quiz||[]).map(function(q){
+    return {prompt:q.q,options:q.opts,correctIndex:q.a,explanation:q.why};
+  })});
+  var name=String(S.title||'my-quiz').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'my-quiz';
+  try{
+    var blob=new Blob([JSON.stringify(snap,null,1)],{type:'application/json'});
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);a.download=name+'.quiz.json';
+    document.body.appendChild(a);a.click();
+    setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1500);
+    var st=$('#filestate');if(st)st.innerHTML='Saved. On the other device, open <a href="import-quiz.html">Import a quiz</a> and choose this file.';
+  }catch(e){var st2=$('#filestate');if(st2)st2.textContent='This browser could not save the file.'}
 }
 
 function gameFromQuiz(){
@@ -866,13 +907,15 @@ document.addEventListener('click',function(e){
   var act=el.getAttribute('data-act');
   if(act==='example'){e.preventDefault();S.text=EXAMPLE;var ta=$('#ta');if(ta)ta.value=S.text;updateCheck();saveDraft();return}
   if(act==='clear'){S.text='';var t2=$('#ta');if(t2)t2.value='';updateCheck();saveDraft();return}
-  if(act==='play'){var res=parse(S.text);if(res.qs.length&&!res.errors.length)startQuiz(res.qs);return}
+  if(act==='play'){var res=parse(S.text);if(res.qs.length&&!res.errors.length){if(UQE){S.quiz=res.qs;S.title=S.title||'My quiz';S.screen='chooser';render();return}startQuiz(res.qs)}return}
   if(act==='pick'){pick(Number(el.getAttribute('data-i')));return}
   if(act==='next'){next();return}
   if(act==='finish'){finish();return}
-  if(act==='again'){startQuiz(S.quiz.slice());return}
+  if(act==='again'){if(UQE){S.screen='chooser';render();return}startQuiz(S.quiz.slice());return}
   if(act==='edit'){e.preventDefault();S.screen='paste';S.quiz=null;render();return}
   if(act==='share'){showShare();return}
+  if(act==='savefile'){saveFile();return}
+  if(act==='changemode'){S.screen='chooser';S.picked=null;S.revealed=false;render();window.scrollTo(0,0);return}
   if(act==='team'){if(S.teamGid)location.href='team-vocab-unit8.html?g='+encodeURIComponent(S.teamGid);return}
   if(act==='saveq'){try{saveToStudentQuizzes()}catch(err){var es=document.getElementById('quizsavestate');if(es)es.textContent='Save failed: '+(err&&err.message?err.message:err);}return}
   if(act==='signsend'){signInAndSend();return}
@@ -882,7 +925,7 @@ document.addEventListener('click',function(e){
     try{navigator.clipboard.writeText(txt).then(function(){if(st)st.textContent='Copied. Paste it into ChatGPT.';},function(){if(st)st.textContent='Press Ctrl+C to copy the box.';});}
     catch(err){if(st)st.textContent='Press Ctrl+C to copy the box.';}
     return}
-  if(act==='startlink'){startQuiz(S.quiz);return}
+  if(act==='startlink'){if(UQE){S.screen='chooser';render();return}startQuiz(S.quiz);return}
   if(act==='addlib'){addLinkToLibrary();return}
   if(act==='teacher'){e.preventDefault();openSaved();return}
   if(act==='unlock'){unlockTeacher();return}
