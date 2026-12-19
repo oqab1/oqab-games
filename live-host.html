@@ -57,6 +57,7 @@ td.num,th.num{text-align:right}
 <script src="/shared/footer.js"></script>
 <script src="/shared/nav.js"></script>
 <script src="/shared/firebase-config.js"></script>
+
 <script>
 /* Live quiz - host page.
    Opens a room with a six-letter code, lists who joins, runs the questions and
@@ -108,7 +109,7 @@ td.num,th.num{text-align:right}
   var app=document.getElementById('app');
   var P_DEFAULT=15, LIMIT_DEFAULT=20, BONUS_CAP_RATIO=0.9;
   var ALPHA='BCDFGHJKLMNPQRSTVWXYZ';
-  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,tick:null,phase:'pick',busy:false};
+  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:''};
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function setPath(o,p,v){var k=p.split('/').filter(Boolean),t=o;for(var i=0;i<k.length-1;i++){t[k[i]]=t[k[i]]||{};t=t[k[i]]}t[k[k.length-1]]=v}
@@ -128,7 +129,7 @@ td.num,th.num{text-align:right}
       remove:function(){localStorage.removeItem(key);if(bc)bc.postMessage({t:'put'});emit()}};
   }
   function rtdbRelay(c,onRoom){
-    var base=String(window.OQ_LIVE_DB).replace(/\/+$/,'')+'/live/'+c;
+    var base=String(window.OQ_LIVE_DB).replace(/\/+$/,'')+'/liveQuiz/'+c;
     function auth(){var t=oqAuth.token();return t?('?auth='+encodeURIComponent(t)):''}
     var s={};
     function apply(d){if(d.path==='/'||d.path===''||d.path==null){s=d.data||{}}else{setPath(s,d.path,d.data)}onRoom(s)}
@@ -152,7 +153,11 @@ td.num,th.num{text-align:right}
     }
     stream();
     return {mode:'rtdb',get:function(){return s},
-      put:function(path,value){return fetch(base+'/'+path+'.json'+auth(),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})},
+      /* Keep our own copy in step the moment we write, so a question never
+         runs on the previous question's start time while the echo is on its
+         way back from the server. */
+      put:function(path,value){try{setPath(s,path,value);onRoom(s)}catch(e){}
+        return fetch(base+'/'+path+'.json'+auth(),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})},
       remove:function(){return fetch(base+'.json'+auth(),{method:'DELETE'})}};
   }
   function makeRelay(c,onRoom){return window.OQ_LIVE_DB?rtdbRelay(c,onRoom):localRelay(c,onRoom)}
@@ -184,8 +189,14 @@ td.num,th.num{text-align:right}
         return '<div class="card"><b>'+esc(q.title)+'</b><span class="small">'+q.n+' questions</span><div><button data-pick="'+i+'">Open a room</button></div></div>';
       }).join('')+'</div>';
     }
-    h+='<p class="small" style="margin-top:1rem">Relay: '+(window.OQ_LIVE_DB?'live database':'this device only (test mode)')+'</p></div>';
+    h+='<p class="small" style="margin-top:1rem">Relay: '+(window.OQ_LIVE_DB?'live database':'this device only (test mode)')+'</p>';
+    h+='<p class="small">Settings: '+state.limit+' seconds, '+state.points+' points'+(state.settingsNote?' — '+esc(state.settingsNote):' — the page defaults, because no frozen settings were supplied')+'</p>';
+    var held=null;try{held=localStorage.getItem('oqlive.host')}catch(e){}
+    if(held)h+='<div class="card" style="margin-top:1rem"><b>Room '+esc(held)+'</b><span class="small">A room from this laptop may still be open.</span><div><button id="resume">Resume room '+esc(held)+'</button></div></div>';
+    h+='</div>';
     app.innerHTML=h;
+    var rb=document.getElementById('resume');
+    if(rb)rb.onclick=function(){resumeRoom(held);};
     Array.prototype.forEach.call(app.querySelectorAll('[data-pick]'),function(b){
       b.onclick=function(){openRoom(list[parseInt(b.getAttribute('data-pick'),10)]);};
     });
@@ -197,13 +208,105 @@ td.num,th.num{text-align:right}
       var code=code6();
       state.code=code;
       try{localStorage.setItem('oqlive.host',code)}catch(e){}
-      var meta={createdAt:Date.now(),hostUid:oqAuth.uid(),title:quiz.title,total:quiz.qs.length,phase:'lobby',qIndex:-1,points:P_DEFAULT,limit:LIMIT_DEFAULT};
+      state.runId='r'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6);
+      state.rev=0;
+      var meta={createdAt:Date.now(),hostUid:oqAuth.uid(),title:quiz.title,quizId:quiz.id||null,total:quiz.qs.length,phase:'lobby',qIndex:-1,points:state.points,limit:state.limit,runId:state.runId,revision:0,rulesVersion:state.rulesVersion||null};
       state.relay=makeRelay(code,onRoom);
-      state.relay.put('meta',meta);
+      save('meta',meta,function(){app.innerHTML='<div class="panel"><h1>Host a live quiz</h1><p class="err">The room could not be created on the server, so it would not have been real. Nothing was started.</p></div>';return false});
       screenLobby();
     }).catch(function(e){
       app.innerHTML='<div class="panel"><h1>Host a live quiz</h1><p class="err">This laptop could not sign in to the quiz service, so a room cannot be opened. '+esc(String((e&&e.message)||e))+'</p></div>';
     });
+  }
+  /* Every room write goes through here: the page only moves on when the
+     server has actually taken the write. */
+  function save(path,value,onFail){
+    var pr=state.relay.put(path,value);
+    if(!pr||!pr.then)return true;
+    pr.then(function(res){
+      if(res&&res.ok===false){showWriteError();if(onFail)onFail();}
+    }).catch(function(){showWriteError();if(onFail)onFail();});
+    return true;
+  }
+  function showWriteError(){
+    var el=document.getElementById('writeerr');
+    if(!el){el=document.createElement('div');el.id='writeerr';el.className='err';
+      el.style.cssText='position:sticky;top:0;background:#7a1f1f;color:#fff;padding:.6rem 1rem;z-index:99;font-weight:700';
+      document.body.insertBefore(el,document.body.firstChild);}
+    el.textContent='Not saved to the room. Check the connection — the game is not advancing.';
+  }
+  function resumeRoom(code){
+    if(!code)return;
+    var list=loadQuizzes();
+    state.code=code;state.resuming=true;state.phase='pick';
+    app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="small">Reading the room ...</p></div>';
+    oqAuth.ready.then(function(){
+      state.relay=makeRelay(code,onRoom);
+      var tries=0;
+      var wait=setInterval(function(){
+        tries++;
+        var m=(state.room&&state.room.meta)||null;
+        if(m){
+          clearInterval(wait);
+          var q=null;
+          for(var i=0;i<list.length;i++){if(list[i].title===m.title){q=list[i];break}}
+          if(q){state.quiz=q;state.answersKey=q.qs.map(function(x){return x.a});}
+          state.qIndex=(typeof m.qIndex==='number')?m.qIndex:-1;
+          state.rev=m.revision||0;state.runId=m.runId||null;state.resuming=false;
+          if(m.phase==='lobby'){state.phase='lobby';screenLobby();}
+          else if(m.phase==='question'){state.phase='question';screenQuestion(m);}
+          else if(m.phase==='reveal'){renderRevealFromRoom(m);}
+          else if(m.phase==='end'){renderEndFromRoom();}
+          else {state.phase='lobby';screenLobby();}
+        }else if(tries>40){
+          clearInterval(wait);state.resuming=false;
+          app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="err">That room is no longer open. Nothing was resumed.</p><div><button class="go" id="back">Back</button></div></div>';
+          var bk=document.getElementById('back');if(bk)bk.onclick=function(){try{localStorage.removeItem('oqlive.host')}catch(e){}screenPick();};
+        }
+      },250);
+    }).catch(function(){
+      state.resuming=false;
+      app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="err">Could not sign in to the quiz service, so the room cannot be reopened.</p></div>';
+    });
+  }
+  function handoffRefuse(reason){
+    app.innerHTML='<div class="panel"><h1>Imported quiz</h1>'+
+      '<p class="err">This quiz handoff is not valid: '+esc(reason)+'. Nothing was opened.</p>'+
+      '<p class="small">No room was created and no student can join. The ordinary picker is still at <b>live-host.html</b> with no parameters.</p></div>';
+  }
+  function loadHandoff(id){
+    var raw=null;try{raw=localStorage.getItem('oqe.host.v1')}catch(e){}
+    if(!raw)return handoffRefuse('no frozen handoff was found in this browser');
+    var entry=null;try{entry=JSON.parse(raw)}catch(e){return handoffRefuse('the frozen handoff is not readable')}
+    if(entry&&typeof entry==='object'&&!Array.isArray(entry.questions)&&!entry.questions){
+      entry=entry[id]||entry[String(id)]||null;
+      if(!entry)return handoffRefuse('the handoff has no entry for quiz '+id);
+    }
+    if(!entry||typeof entry!=='object')return handoffRefuse('the handoff entry is empty');
+    if(id&&entry.quizId&&String(entry.quizId)!==String(id))return handoffRefuse('the handoff is for quiz '+entry.quizId+', not '+id);
+    var qs=entry.questions;
+    if(!Array.isArray(qs)||!qs.length)return handoffRefuse('it has no questions');
+    for(var i=0;i<qs.length;i++){
+      var q=qs[i]||{};
+      if(!q.prompt||typeof q.prompt!=='string')return handoffRefuse('question '+(i+1)+' has no prompt');
+      if(!Array.isArray(q.options)||q.options.length<2)return handoffRefuse('question '+(i+1)+' has fewer than two options');
+      var ids=q.options.map(function(o){return o&&o.id}).filter(function(x){return typeof x==='string'&&x});
+      if(ids.length!==q.options.length)return handoffRefuse('question '+(i+1)+' has an option without an id');
+      if(typeof q.correctOptionId!=='string'||ids.indexOf(q.correctOptionId)<0)return handoffRefuse('question '+(i+1)+' has no correct option matching its own options');
+      if(typeof q.explanation!=='string'||!q.explanation)return handoffRefuse('question '+(i+1)+' has no explanation');
+    }
+    var st=entry.settings||{},live=st.live||null;
+    if(!live||typeof live!=='object')return handoffRefuse('it carries no live settings');
+    if(typeof live.seconds!=='number'||live.seconds<=0)return handoffRefuse('the live time limit is missing');
+    if(typeof live.correct!=='number')return handoffRefuse('the live points value is missing');
+    if(entry.rulesVersion==null)return handoffRefuse('it carries no rules version');
+    var quiz={id:entry.quizId||id,title:entry.title||'Imported quiz',n:qs.length,qs:qs.map(function(q){
+      var ids2=q.options.map(function(o){return o.id});
+      return {q:q.prompt,c:q.options.map(function(o){return String(o.text)}),a:ids2.indexOf(q.correctOptionId),w:q.explanation,optionIds:ids2};
+    })};
+    state.limit=live.seconds;state.points=live.correct;state.bonus=!!live.speedBonus;state.rulesVersion=entry.rulesVersion;
+    state.settingsNote='frozen handoff: '+state.limit+' seconds, '+state.points+' points, speed bonus '+(state.bonus?'on':'off')+', rules version '+state.rulesVersion;
+    openRoom(quiz);
   }
   function playerUrl(){return location.origin+location.pathname.replace(/live-host\.html$/,'live-play.html')+'?code='+state.code}
   /* Two students can type the same name. The first to join keeps it, the
@@ -235,7 +338,10 @@ td.num,th.num{text-align:right}
       '<div class="joinrow"><div><div class="code">'+esc(state.code)+'</div><p class="small" style="text-align:center">room code</p></div>'+
       '<div class="qr" id="qr"></div></div>'+
       '<h2>Who is in ('+names.length+')</h2><div class="players" id="pl">'+
-      (names.length?names.map(function(p){return '<span class="chip">'+esc(p.name)+'<button data-kick="'+esc(p.pid)+'" title="Remove">&times;</button></span>'}).join(''):'<span class="small">Nobody yet.</span>')+
+      (names.length?names.map(function(p){
+        var pl=players[p.pid]||{};var seen=pl.seen||0;var live=(Date.now()-(state.clockOffset||0))-seen<20000;
+        return '<span class="chip"><i title="'+(live?'connected':'not connected')+'" style="display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.4rem;background:'+(live?'#2fb36a':'#9aa4ae')+'"></i>'+esc(p.name)+'<button data-kick="'+esc(p.pid)+'" title="Remove">&times;</button></span>';
+      }).join(''):'<span class="small">Nobody yet.</span>')+
       '</div>'+
       '<div style="margin-top:1rem"><button class="go" id="start" '+(names.length?'':'disabled')+'>Start the game</button>'+
       '<button class="ghost" id="cancel">Close room</button></div></div>';
@@ -255,53 +361,127 @@ td.num,th.num{text-align:right}
     }catch(e){box.innerHTML='<span class="small">QR not available</span>';}
   }
   function startGame(){
-    state.qIndex=-1;state.relay.put('meta/phase','question');nextQuestion();
+    state.qIndex=-1;nextQuestion();
   }
   function nextQuestion(){
     state.qIndex++;
     if(state.qIndex>=state.quiz.qs.length){endGame();return}
     var q=state.quiz.qs[state.qIndex];
-    var meta=Object.assign({},state.room.meta||{},{phase:'question',qIndex:state.qIndex,
-      q:{text:q.q,options:q.c.slice()},qStart:Date.now(),limit:LIMIT_DEFAULT,points:P_DEFAULT,correct:null,why:null});
-    delete meta.board;
-    state.relay.put('meta',meta);
-    screenQuestion();
+    /* Every question gets its own id, so
+       an answer or a reveal can never be read against a different question. */
+    var questionId='q'+(state.qIndex+1)+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6);
+    state.questionId=questionId;
+    var old=state.room.meta||{};
+    /* One write: index, content, phase, start time and question id land
+       together, and the previous question's answer and explanation are wiped.
+       The correct answer is NOT written here: it stays on this host screen and
+       only reaches the room at reveal. */
+    state.rev=(state.rev||0)+1;
+    var opens=Date.now();
+    var meta={createdAt:old.createdAt||Date.now(),hostUid:oqAuth.uid(),title:state.quiz.title,
+      quizId:old.quizId||(state.quiz&&state.quiz.id)||null,
+      total:state.quiz.qs.length,phase:'question',qIndex:state.qIndex,questionId:questionId,
+      runId:state.runId||old.runId||null,revision:state.rev,
+      q:{text:q.q,options:q.c.slice(),optionIds:(q.optionIds||null)},qStart:opens,closesAt:opens+state.limit*1000,
+      openedAt:{'.sv':'timestamp'},
+      limit:state.limit,points:state.points,correct:null,why:null};
+    save('meta',meta);
+    /* The deadline is the server's, not this laptop's: read the stored opening
+       time back and measure from it, correcting for this machine's clock. */
+    setTimeout(function(){
+      var cur=(state.room&&state.room.meta)||{};
+      if(typeof cur.openedAt==='number'){
+        /* How far this machine's clock is from the server's. */
+        state.clockOffset=Date.now()-(cur.openedAt+700);
+        meta.qStart=cur.openedAt;
+        meta.openedAt=cur.openedAt;
+        screenQuestion(meta);
+      }
+    },700);
+    screenQuestion(meta);
   }
-  function screenQuestion(){
+  function screenQuestion(fresh){
     state.phase='question';
-    var m=state.room.meta||{};var q=m.q;
+    var m=fresh||state.room.meta||{};var q=m.q;
     if(!q){return}
     var players=state.room.players||{};
     var answered=0;Object.keys(players).forEach(function(k){if(getPath(players[k],'answers/'+m.qIndex))answered++;});
     app.innerHTML='<div class="panel"><p class="small">Question '+(m.qIndex+1)+' of '+m.total+' · '+answered+' of '+Object.keys(players).length+' answered</p>'+
       '<div class="q">'+esc(q.text)+'</div><div class="bar"><div id="pb"></div></div>'+
       '<div class="opts">'+q.options.map(function(o,i){return '<div class="opt"><i style="background:'+['#f5513e','#1a8fd6','#2fb36a','#f2a900'][i]+'">'+'ABCD'[i]+'</i><span>'+esc(o)+'</span></div>';}).join('')+'</div>'+
-      '<div style="margin-top:1rem"><button class="go" id="reveal">Show the answer now</button></div></div>';
-    document.getElementById('reveal').onclick=function(){reveal();};
+      '<div style="margin-top:1rem"><button class="go" id="reveal">Show the answer now</button>'+
+      '<button class="ghost" id="pause">'+(m.pausedAt?'Resume':'Pause')+'</button>'+
+      '<button class="ghost" id="add10">+10 seconds</button></div></div>';
+    arm(document.getElementById('reveal'),reveal);
+    arm(document.getElementById('pause'),togglePause);
+    arm(document.getElementById('add10'),addTenSeconds);
     clearInterval(state.tick);
     var T=(m.limit||LIMIT_DEFAULT)*1000;
     state.tick=setInterval(function(){
-      var left=T-(Date.now()-m.qStart);
+      if(m.pausedAt){var pb2=document.getElementById('pb');if(pb2)pb2.style.width='0%';return}
+      var now=(Date.now()-(state.clockOffset||0));
+      var left=T-(now-m.qStart);
       var pb=document.getElementById('pb');if(pb)pb.style.width=Math.max(0,Math.min(100,left/T*100))+'%';
       var players=state.room.players||{};var n=Object.keys(players).length,a=0;
       Object.keys(players).forEach(function(k){if(getPath(players[k],'answers/'+m.qIndex))a++;});
       var head=document.querySelector('.panel .small');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total+' · '+a+' of '+n+' answered';
-      if(left<=0||(n>0&&a>=n)){clearInterval(state.tick);reveal();}
+      /* Never act on a question whose own data has not landed yet: a stale
+         copy carries the previous question's start time and would fire at once. */
+      if(!m.questionId||m.questionId!==state.questionId)return;
+      /* Reveal only when the window closes. The teacher's own button is the
+         other route; a class where everyone answers early keeps its window. */
+      if(left<=0){clearInterval(state.tick);reveal();}
     },150);
+  }
+  /* Teacher controls. Pause freezes the clock for everyone by moving the room's
+     opening time forward by however long the pause lasted; +10 seconds extends
+     the limit, which the rules already use as the answer window. */
+  function togglePause(){
+    var m=Object.assign({},state.room.meta||{});
+    if(!m.q||m.phase!=='question')return;
+    state.rev=(state.rev||0)+1;
+    if(m.pausedAt){
+      var pausedMs=Math.max(0,Date.now()-(state.clockOffset||0)-m.pausedAt);
+      var opened=(typeof m.openedAt==='number')?m.openedAt:m.qStart;
+      m.openedAt=opened+pausedMs;
+      m.qStart=opened+pausedMs;
+      m.pausedAt=null;
+      m.pausedMs=pausedMs;
+    }else{
+      m.pausedAt=Date.now()-(state.clockOffset||0);
+    }
+    m.revision=state.rev;
+    save('meta',m);
+    screenQuestion(m);
+  }
+  function addTenSeconds(){
+    var m=Object.assign({},state.room.meta||{});
+    if(!m.q||m.phase!=='question')return;
+    state.rev=(state.rev||0)+1;
+    m.limit=(m.limit||LIMIT_DEFAULT)+10;
+    m.closesAt=(m.closesAt||0)+10000;
+    m.revision=state.rev;
+    save('meta',m);
+    screenQuestion(m);
   }
   function reveal(){
     if(state.busy)return;state.busy=true;
     clearInterval(state.tick);
-    var m=state.room.meta||{};var q=m.q;if(!q){state.busy=false;return}
-    var correct=state.answersKey[m.qIndex];
+    var m=state.room.meta||{};var q=m.q;
+    /* A reveal belongs to one question only. If the room has moved on, drop it. */
+    if(!q||!state.questionId||m.questionId!==state.questionId){state.busy=false;return}
+    var qi=state.qIndex;
+    var correct=state.answersKey[qi];
     var counts=q.options.map(function(){return 0});
     var players=state.room.players||{};
-    Object.keys(players).forEach(function(k){var a=getPath(players[k],'answers/'+m.qIndex);if(a&&typeof a.c==='number'&&counts[a.c]!=null)counts[a.c]++;});
+    Object.keys(players).forEach(function(k){var a=getPath(players[k],'answers/'+m.qIndex);var ci=answerIndex(m.qIndex,a);if(ci>=0&&counts[ci]!=null)counts[ci]++;});
     var board=computeBoard(correct);
-    state.relay.put('meta/correct',correct);
-    state.relay.put('meta/why',state.quiz.qs[m.qIndex].w||'');
-    state.relay.put('meta/phase','reveal');
-    state.relay.put('board',board);
+    /* Phase, answer and explanation go in one write, tagged with the question id. */
+    state.rev=(state.rev||0)+1;
+    var answered=0;Object.keys(players).forEach(function(k){if(getPath(players[k],'answers/'+m.qIndex))answered++;});
+    var meta=Object.assign({},m,{phase:'reveal',correct:correct,why:(state.quiz.qs[qi]||{}).w||'',revision:state.rev,counts:counts,answeredCount:answered,playerCount:Object.keys(players).length});
+    save('meta',meta);
+    save('board',board);
     state.busy=false;
     screenReveal(correct,counts,board);
   }
@@ -317,9 +497,23 @@ td.num,th.num{text-align:right}
       '<h2>Top five</h2>'+boardTable(board.slice(0,5),true)+
       '<div style="margin-top:1rem"><button class="go" id="next">'+(state.qIndex>=state.quiz.qs.length-1?'Show the final board':'Next question')+'</button>'+
       '<button class="warn" id="end">End the game</button></div></div>';
-    document.getElementById('next').onclick=function(){nextQuestion();};
-    document.getElementById('end').onclick=function(){endGame();};
+    arm(document.getElementById('next'),nextQuestion);
+    arm(document.getElementById('end'),endGame);
   }
+  /* A click aimed at the screen that was just replaced must not fire the button
+     that took its place. */
+  /* An answer may name its option by position (old quizzes) or by option id
+     (the unified handoff). Resolve both to a position. */
+  function answerIndex(qi,a){
+    if(!a)return -1;
+    if(typeof a.c==='number')return a.c;
+    if(typeof a.optionId!=='string')return -1;
+    var q=(state.quiz&&state.quiz.qs&&state.quiz.qs[qi])||null;
+    var ids=(q&&q.optionIds)||null;
+    if(ids){var k=ids.indexOf(a.optionId);if(k>=0)return k}
+    return 'ABCD'.indexOf(a.optionId);
+  }
+  function arm(el,fn){if(!el)return;var t0=Date.now();el.onclick=function(ev){if(Date.now()-t0<300)return;fn(ev)}}
   function boardTable(rows,withRank){
     if(!rows.length)return '<p class="small">Nobody has answered yet.</p>';
     var time=withRank&&rows.some(function(r){return typeof r.avg==='number'});
@@ -338,7 +532,9 @@ td.num,th.num{text-align:right}
       var p=players[pid]||{};var ans=p.answers||{};var correct=0,bonus=0,tsum=0;
       Object.keys(ans).forEach(function(k){
         var a=ans[k];var kk=key[parseInt(k,10)];
-        if(a&&typeof kk==='number'&&a.c===kk){correct++;var ms=Math.min(Math.max(0,a.ms||0),T);tsum+=ms;bonus+=Math.round(0.5*P*(1-ms/T));}
+        var ci=answerIndex(parseInt(k,10),a);
+        var el=(a&&typeof a.ms==='number')?a.ms:(a&&typeof a.at==='number'?a.at:0);
+        if(a&&typeof kk==='number'&&ci===kk){correct++;var ms=Math.min(Math.max(0,el||0),T);tsum+=ms;if(state.bonus)bonus+=Math.round(0.5*P*(1-ms/T));}
       });
       var score=correct*P+bonus;
       return {pid:pid,name:dn[pid]||p.name||'?',correct:correct,score:score,avg:correct?tsum/correct:Number.MAX_SAFE_INTEGER};
@@ -351,17 +547,34 @@ td.num,th.num{text-align:right}
     });
     return rows.map(function(r){return {pid:r.pid,name:r.name,correct:r.correct,score:r.score,avg:(r.avg===Number.MAX_SAFE_INTEGER?null:Math.round(r.avg))}});
   }
+  /* Teacher-only results export. No new room state: the board is already there. */
+  function exportResults(){
+    var board=Array.isArray(state.room.board)?state.room.board:computeBoard();
+    var lines=['Rank,Name,Correct,Points,Average seconds'];
+    board.forEach(function(r,i){
+      var name=String(r.name==null?'':r.name).replace(/"/g,'""');
+      lines.push((i+1)+',"'+name+'",'+r.correct+','+r.score+','+(r.avg==null?'':(r.avg/1000).toFixed(1)));
+    });
+    var blob=new Blob([lines.join('\n')],{type:'text/csv;charset=utf-8'});
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='live-results-'+(state.code||'room')+'.csv';
+    document.body.appendChild(a);a.click();a.remove();
+  }
   function endGame(){
     clearInterval(state.tick);
     var board=computeBoard();
-    state.relay.put('board',board);
-    state.relay.put('meta/phase','end');
+    state.rev=(state.rev||0)+1;
+    save('board',board);
+    save('meta',Object.assign({},state.room.meta||{},{phase:'end',revision:state.rev}));
     state.phase='end';
     app.innerHTML='<div class="panel"><h1>Final board</h1>'+boardTable(board,true)+
       '<div style="margin-top:1rem"><button class="go" id="again">Play again (new room)</button>'+
+      '<button class="ghost" id="export">Export results (CSV)</button>'+
       '<button class="warn" id="close">Close room and delete it</button></div>'+
       '<p class="small" style="margin-top:.8rem">The room is deleted when you close it. Nothing is kept on the site.</p></div>';
     document.getElementById('again').onclick=function(){state.relay.remove();state.room={};screenPick();};
+    var ex=document.getElementById('export');if(ex)ex.onclick=exportResults;
     document.getElementById('close').onclick=function(){closeRoom();};
   }
   function closeRoom(){
@@ -373,8 +586,36 @@ td.num,th.num{text-align:right}
   }
   function onRoom(r){
     state.room=r||{};
+    var m=(r&&r.meta)||{};
+    if(state.resuming){
+      if(m.phase==='lobby'){state.phase='lobby';screenLobby();return}
+      if(m.phase==='question'){screenQuestion(m);return}
+      if(m.phase==='reveal'){renderRevealFromRoom(m);return}
+      if(m.phase==='end'){state.phase='end';renderEndFromRoom();return}
+      return;
+    }
     if(state.phase==='lobby'){screenLobby();return}
     if(state.phase==='question'){screenQuestion();return}
+  }
+  function renderRevealFromRoom(m){
+    var players=state.room.players||{};
+    var counts=(m.q.options||[]).map(function(){return 0});
+    Object.keys(players).forEach(function(k){var a=getPath(players[k],'answers/'+m.qIndex);
+      var ci=answerIndex(m.qIndex,a);
+      if(ci>=0&&counts[ci]!=null)counts[ci]++;});
+    var board=Array.isArray(state.room.board)?state.room.board:computeBoard();
+    state.phase='reveal';
+    screenReveal(typeof m.correct==='number'?m.correct:state.answersKey[m.qIndex],counts,board);
+  }
+  function renderEndFromRoom(){
+    var board=Array.isArray(state.room.board)?state.room.board:computeBoard();
+    app.innerHTML='<div class="panel"><h1>Final board</h1>'+boardTable(board,true)+
+      '<div style="margin-top:1rem"><button class="go" id="again">Play again (new room)</button>'+
+      '<button class="ghost" id="export">Export results (CSV)</button>'+
+      '<button class="warn" id="close">Close room and delete it</button></div></div>';
+    document.getElementById('again').onclick=function(){state.relay.remove();state.room={};screenPick();};
+    var ex2=document.getElementById('export');if(ex2)ex2.onclick=exportResults;
+    document.getElementById('close').onclick=function(){closeRoom();};
   }
   /* Leaving the page ends the room too. keepalive lets the delete finish after
      the page is gone; if the browser kills it anyway, the room expires and the
@@ -383,7 +624,7 @@ td.num,th.num{text-align:right}
     if(!state.code||!state.relay||state.relay.mode!=='rtdb')return;
     try{
       var t=oqAuth.token();
-      fetch(String(window.OQ_LIVE_DB).replace(/\/+$/,'')+'/live/'+state.code+'.json'+(t?'?auth='+encodeURIComponent(t):''),{method:'DELETE',keepalive:true});
+      fetch(String(window.OQ_LIVE_DB).replace(/\/+$/,'')+'/liveQuiz/'+state.code+'.json'+(t?'?auth='+encodeURIComponent(t):''),{method:'DELETE',keepalive:true});
     }catch(e){}
   });
   (function sweepOldRoom(){
@@ -391,14 +632,24 @@ td.num,th.num{text-align:right}
     if(!c)return;
     oqAuth.ready.then(function(){
       var t=oqAuth.token();
-      var b=String(window.OQ_LIVE_DB).replace(/\/+$/,'')+'/live/'+c+'.json'+(t?'?auth='+encodeURIComponent(t):'');
+      var b=String(window.OQ_LIVE_DB).replace(/\/+$/,'')+'/liveQuiz/'+c+'.json'+(t?'?auth='+encodeURIComponent(t):'');
       return fetch(b).then(function(r){
         if(r.ok)return;
         return fetch(b,{method:'DELETE'}).then(function(){try{localStorage.removeItem('oqlive.host')}catch(e){}});
       });
     }).catch(function(){});
   })();
-  screenPick();
+  (function intake(){
+    try{
+      var qp=new URLSearchParams(location.search);
+      if(qp.get('uqe')==='1'){
+        var id=qp.get('import');
+        if(!id){handoffRefuse('no quiz id was given');return}
+        loadHandoff(id);return;
+      }
+    }catch(e){}
+    screenPick();
+  })();
 })();
 </script>
 </body>
