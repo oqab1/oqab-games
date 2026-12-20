@@ -1,19 +1,23 @@
 <!DOCTYPE html>
 <html lang="en" dir="ltr">
-<head>
+<head><script src="/shared/env-scope.js?v=v1.21"></script>
 <meta charset="utf-8">
+<link rel="icon" href="../assets/logo/1-icon-512.png">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Host a live quiz | Oqab English</title>
-<meta name="robots" content="noindex">
+<meta name="robots" content="index">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bree+Serif&family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/shared/nav.css">
+<link rel="stylesheet" href="/shared/nav.css?v=v1.21">
 <style>
 :root{--navy:#0b2545;--navy2:#123566;--green:#1f6b4f;--red:#a63512;--ink:#12233b;--cream:#fbf7ee}
 *{box-sizing:border-box}
 body{margin:0;background:repeating-linear-gradient(135deg,#0b2545 0 90px,#123566 90px 180px);font-family:'Cairo',system-ui,sans-serif;color:var(--ink);min-height:100vh}
 #app{max-width:64rem;margin:0 auto;padding:1rem .9rem 3rem}
+.qbar{margin:-.2rem 0 .7rem;padding-bottom:.45rem;border-bottom:1px solid #e3d8c2}
+.qname{font-family:'Bree Serif',Georgia,serif;font-size:1rem;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.25}
+.qmeta{font-size:.82rem;color:#5f5646;margin-top:.15rem}
 .panel{background:var(--cream);border-radius:.9rem;padding:1.1rem;box-shadow:0 8px 24px rgba(0,0,0,.25);margin-bottom:1rem}
 h1{font-family:'Bree Serif',Georgia,serif;font-size:1.7rem;margin:.1rem 0 .5rem}
 h2{font-family:'Bree Serif',Georgia,serif;font-size:1.2rem;margin:.9rem 0 .4rem}
@@ -53,10 +57,14 @@ td.num,th.num{text-align:right}
 <body>
 <div class="nav" id="nav"></div>
 <div id="app"></div>
-<script src="qr.min.js"></script>
-<script src="/shared/footer.js"></script>
-<script src="/shared/nav.js"></script>
-<script src="/shared/firebase-config.js"></script>
+<script src="qr.min.js?v=v1.21"></script>
+<script src="/shared/footer.js?v=v1.21"></script>
+<script src="/shared/nav.js?v=v1.21"></script>
+<script src="/shared/firebase-config.js?v=v1.21"></script>
+<script src="/shared/account.js?v=v1.21"></script>
+<script src="/shared/quizzes.js?v=v1.21"></script>
+<script src="/shared/live-room.js?v=v1.21"></script>
+<script src="/shared/teacher.js?v=v1.21"></script>
 
 <script>
 /* Live quiz - host page.
@@ -66,11 +74,20 @@ td.num,th.num{text-align:right}
    with more correct answers, because the bonus is capped below one question's
    points. Nothing is written anywhere except the room while it is open. */
 (function(){
+  var LR=window.OQLiveRoom;
   'use strict';
   /* ---- anonymous identity ----
      Each page signs itself in silently so the database knows who owns what:
      the host owns the room, each student owns their own entry. No prompt. */
-  if(!window.OQ_LIVE_DB)window.OQ_LIVE_DB='https://oqab-students-default-rtdb.europe-west1.firebasedatabase.app';
+  /* Where the room lives. ?db=<url> wins, then a global set before this
+     script, then the production database. liveDb() re-reads both on every
+     call, so a test rig can point the page at an emulator without having to
+     win a race with this line. */
+  function liveDb(){
+    try{var q=new URLSearchParams(location.search).get('db');if(q)window.OQ_LIVE_DB=q}catch(e){}
+    return window.OQ_LIVE_DB||'';
+  }
+  if(!liveDb())window.OQ_LIVE_DB=(window.OQ_FIREBASE_CONFIG&&window.OQ_FIREBASE_CONFIG.databaseURL)||'https://oqab-students-default-rtdb.europe-west1.firebasedatabase.app';
   var oqAuth=(function(){
     var base=window.OQ_LIVE_AUTH_BASE||'https://identitytoolkit.googleapis.com';
     var key=window.OQ_LIVE_KEY||((window.OQ_FIREBASE_CONFIG&&window.OQ_FIREBASE_CONFIG.apiKey)||'');
@@ -129,10 +146,21 @@ td.num,th.num{text-align:right}
       remove:function(){localStorage.removeItem(key);if(bc)bc.postMessage({t:'put'});emit()}};
   }
   function rtdbRelay(c,onRoom){
-    var base=String(window.OQ_LIVE_DB).replace(/\/+$/,'')+'/liveQuiz/'+c;
+    var base=String(liveDb()).replace(/\/+$/,'')+'/liveQuiz/'+c;
     function auth(){var t=oqAuth.token();return t?('?auth='+encodeURIComponent(t)):''}
     var s={};
-    function apply(d){if(d.path==='/'||d.path===''||d.path==null){s=d.data||{}}else{setPath(s,d.path,d.data)}onRoom(s)}
+    /* A "patch" event carries only the fields a PATCH touched, so those fields
+       are merged rather than replacing the node. */
+    function apply(d,merge){
+      if(d.path==='/'||d.path===''||d.path==null){s=d.data||{}}
+      else if(merge&&d.data&&typeof d.data==='object'&&!Array.isArray(d.data)){
+        var cur=getPath(s,d.path);
+        if(!cur||typeof cur!=='object'||Array.isArray(cur)){setPath(s,d.path,d.data)}
+        else{Object.keys(d.data).forEach(function(k){if(d.data[k]===null)delete cur[k];else cur[k]=d.data[k]})}
+      }
+      else{setPath(s,d.path,d.data)}
+      onRoom(s);
+    }
     function stream(){
       fetch(base+'.json'+auth(),{headers:{Accept:'text/event-stream'}}).then(function(res){
         var rd=res.body.getReader(),dec=new TextDecoder(),buf='';
@@ -144,7 +172,8 @@ td.num,th.num{text-align:right}
             while((i=buf.indexOf('\n\n'))>=0){
               var frame=buf.slice(0,i);buf=buf.slice(i+2);var ev='',data='';
               frame.split('\n').forEach(function(l){if(l.indexOf('event:')===0)ev=l.slice(6).trim();else if(l.indexOf('data:')===0)data=l.slice(5).trim();});
-              if(ev==='put'&&data){try{apply(JSON.parse(data))}catch(e){}}
+              /* A PUT arrives as "put", a multi-field PATCH as "patch"; both carry one changed path. */
+              if((ev==='put'||ev==='patch')&&data){try{apply(JSON.parse(data),ev==='patch')}catch(e){}}
             }
             pump();
           }).catch(function(){setTimeout(stream,2000)});
@@ -160,9 +189,13 @@ td.num,th.num{text-align:right}
         return fetch(base+'/'+path+'.json'+auth(),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)})},
       remove:function(){return fetch(base+'.json'+auth(),{method:'DELETE'})}};
   }
-  function makeRelay(c,onRoom){return window.OQ_LIVE_DB?rtdbRelay(c,onRoom):localRelay(c,onRoom)}
+  function makeRelay(c,onRoom){return liveDb()?rtdbRelay(c,onRoom):localRelay(c,onRoom)}
 
   /* ---- quizzes on this laptop ---- */
+  /* Quizzes to host. The laptop's own list first (that is where a quiz made on
+     this device lives), then the site's catalog, so a teacher on a fresh device
+     still has every set to host. */
+  var catalog=null, catalogAsked=false;
   function loadQuizzes(){
     var out=[];
     try{
@@ -173,13 +206,29 @@ td.num,th.num{text-align:right}
       var s=JSON.parse(localStorage.getItem('oqg.quizsaves.v1')||'[]');
       if(Array.isArray(s))s.forEach(function(r){ if(r&&r.quiz&&r.quiz.length&&r.title){ out.push({id:'save-'+r.id,title:r.title+' (student quiz)',n:r.quiz.length,qs:r.quiz.map(function(q){return {q:q.q,c:q.opts,a:q.a,p:15,w:q.why||'',n:''}})});} });
     }catch(e){}
+    if(!out.length&&catalog)out=catalog;
     return out;
+  }
+  function loadCatalog(){
+    if(catalogAsked)return Promise.resolve(catalog);
+    catalogAsked=true;
+    return fetch('/assets/quizzes.json').then(function(r){return r.ok?r.json():null}).then(function(j){
+      if(j&&Array.isArray(j.quizzes)){
+        catalog=j.quizzes.map(function(q){return {id:q.id,title:q.title,n:q.count,qs:q.qs}});
+      }
+      return catalog;
+    }).catch(function(){return null});
   }
 
   /* ---- screens ---- */
   function screenPick(){
     state.phase='pick';
     var list=loadQuizzes();
+    if(!list.length&&!catalog&&!catalogAsked){
+      app.innerHTML='<div class="panel"><h1>Host a live quiz</h1><p class="small">Loading the quiz sets ...</p></div>';
+      loadCatalog().then(function(){screenPick();});
+      return;
+    }
     var h='<div class="panel"><h1>Host a live quiz</h1>'+
       '<p class="small">Pick a quiz. Students join with a code, or by scanning the code on this screen. No login for them, and nothing is kept after the game.</p>';
     if(!list.length){
@@ -189,7 +238,7 @@ td.num,th.num{text-align:right}
         return '<div class="card"><b>'+esc(q.title)+'</b><span class="small">'+q.n+' questions</span><div><button data-pick="'+i+'">Open a room</button></div></div>';
       }).join('')+'</div>';
     }
-    h+='<p class="small" style="margin-top:1rem">Relay: '+(window.OQ_LIVE_DB?'live database':'this device only (test mode)')+'</p>';
+    h+='<p class="small" style="margin-top:1rem">Relay: '+(liveDb()?'live database':'this device only (test mode)')+'</p>';
     h+='<p class="small">Settings: '+state.limit+' seconds, '+state.points+' points'+(state.settingsNote?' — '+esc(state.settingsNote):' — the page defaults, because no frozen settings were supplied')+'</p>';
     var held=null;try{held=localStorage.getItem('oqlive.host')}catch(e){}
     if(held)h+='<div class="card" style="margin-top:1rem"><b>Room '+esc(held)+'</b><span class="small">A room from this laptop may still be open.</span><div><button id="resume">Resume room '+esc(held)+'</button></div></div>';
@@ -205,22 +254,105 @@ td.num,th.num{text-align:right}
     state.quiz=quiz;state.answersKey=quiz.qs.map(function(q){return q.a});
     app.innerHTML='<div class="panel"><h1>'+esc(quiz.title)+'</h1><p class="small">Opening a room ...</p></div>';
     oqAuth.ready.then(function(){
+      return hostAllowed().then(function(ok){
+        if(!ok){refuseHost();return null}
+        return useSiteSession().then(function(){
+          return startRoom(quiz);
+        });
+      });
+    }).catch(function(e){
+      app.innerHTML='<div class="panel"><h1>Host a live quiz</h1><p class="err">This laptop could not sign in to the quiz service, so a room cannot be opened. '+esc(String((e&&e.message)||e))+'</p></div>';
+    });
+  }
+  /* Brief v3: any registered account hosts, on the site's own session. There is
+     no admin flag and no anonymous session for hosting. Guests still join a
+     room by code or link without an account. */
+  function hostAllowed(){
+    /* The site's own registered session decides. It used to ask OQTeacher, which
+       is the console's separate compat app and has no session on this page - so a
+       signed-in account was told to sign in. Ask the account layer, then the quiz
+       layer's auth, and only then give up. Guests still join without an account. */
+    var A=window.OQAccount;
+    if(A&&A.state&&A.state.user&&A.state.user.uid)return Promise.resolve(true);
+    var Q=window.OQZ;
+    if(Q&&Q.user&&Q.user())return Promise.resolve(true);
+    if(Q&&Q.refreshUser){
+      return Q.refreshUser().then(function(u){return !!(u&&u.uid)}).catch(function(){return false});
+    }
+    return Promise.resolve(false);
+  }
+  function refuseHost(){
+    app.innerHTML='<div class="panel"><h1>Host a live quiz</h1>'+
+      '<p class="err">Sign in to open a room. Anyone with an account can host; players join with a code or link and need no account.</p>'+
+      '<p><a class="go" href="../account/" style="display:inline-block;text-decoration:none">Sign in</a></p></div>';
+  }
+  /* Brief v3: the room is created on the site's registered session, not on the
+     page's silent token. The new rules require a non-anonymous session for room
+     creation, so the page has to write with the account that is signed in. The
+     swap happens once, before the room is opened or resumed. */
+  function useSiteSession(){
+    return oqAuth.ready.then(function(){
+      /* The account session lives on the MODULAR app; window.firebase is the
+         compat console and has no user here. Read the same layer the rest of the
+         site signs in through, so the room is written with the real account. */
+      var mod=(window.OQZ&&OQZ.api)?OQZ.api():Promise.resolve(null);
+      return mod.then(function(m){
+        var u=(m&&m.auth&&m.auth.currentUser)?m.auth.currentUser:null;
+        if(!u)return false;
+        return u.getIdToken().then(function(t){
+          oqAuth.uid=function(){return u.uid};
+          oqAuth.token=function(){return t};
+          return true;
+        }).catch(function(){return false});
+      });
+    });
+  }
+  function startRoom(quiz){
+      state.pendingQuiz=quiz||state.pendingQuiz;
+      quiz=state.pendingQuiz;
+      if(!quiz)return;
       var code=code6();
       state.code=code;
       try{localStorage.setItem('oqlive.host',code)}catch(e){}
       state.runId='r'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6);
       state.rev=0;
-      var meta={createdAt:Date.now(),hostUid:oqAuth.uid(),title:quiz.title,quizId:quiz.id||null,total:quiz.qs.length,phase:'lobby',qIndex:-1,points:state.points,limit:state.limit,runId:state.runId,revision:0,rulesVersion:state.rulesVersion||null};
+      var meta={createdAt:Date.now(),hostUid:oqAuth.uid(),title:quiz.title,quizId:quiz.id||null,total:quiz.qs.length,phase:'lobby',qIndex:-1,questionId:'lobby-'+Math.random().toString(36).slice(2,8),openedAt:Date.now(),schema:(window.OQLiveRoom?OQLiveRoom.SCHEMA:1),points:state.points,limit:state.limit,runId:state.runId,revision:0,rulesVersion:state.rulesVersion||null};
       state.relay=makeRelay(code,onRoom);
-      save('meta',meta,function(){app.innerHTML='<div class="panel"><h1>Host a live quiz</h1><p class="err">The room could not be created on the server, so it would not have been real. Nothing was started.</p></div>';return false});
+      save(LR.path.meta,meta,function(){
+        /* A failed create must say so and offer the way forward: a plain message
+           with a retry, never a screen that just sits there. */
+        app.innerHTML='<div class="panel"><h1>Host a live quiz</h1>'+
+          '<p class="err">The room could not be created on the server, so it would not have been real. Nothing was started.</p>'+
+          '<div style="margin-top:.8rem"><button class="go" id="createretry">Try again</button> '+
+          '<button class="warn" id="createback">Back to the quizzes</button></div></div>';
+        var r=document.getElementById('createretry');
+        if(r)r.onclick=function(){state.relay=null;state.room={};state.rev=0;startRoom(state.pendingQuiz);};
+        var b=document.getElementById('createback');
+        if(b)b.onclick=function(){location.href='live-host.html';};
+        return false;
+      });
       screenLobby();
-    }).catch(function(e){
-      app.innerHTML='<div class="panel"><h1>Host a live quiz</h1><p class="err">This laptop could not sign in to the quiz service, so a room cannot be opened. '+esc(String((e&&e.message)||e))+'</p></div>';
-    });
   }
   /* Every room write goes through here: the page only moves on when the
      server has actually taken the write. */
   function save(path,value,onFail){
+    /* meta goes through the layer's stamp: it owns the revision, the page reads
+       it back. One writer of that number, so a stale write cannot slip through
+       with a revision the room never issued. */
+    /* meta is the one node every player reads, so the room's count and its
+       roster of display names ride along with every meta write. Names only: no
+       uid ever reaches a player through meta or the board. */
+    if(LR&&LR.path&&path===LR.path.meta&&value){
+      var pls=getPath(state.room,'public/players')||{};
+      var dnames=uniqueNames(pls);
+      value.count=Object.keys(pls).length;
+      value.roster=Object.keys(pls).map(function(k){return dnames[k]||(pls[k]&&pls[k].name)||''});
+    }
+    if(LR&&LR.path&&path===LR.path.meta&&value){
+      var prev=state.room&&getPath(state.room,'public/meta');
+      value=LR.stamp(prev,value);
+      state.rev=value.revision;
+    }
     var pr=state.relay.put(path,value);
     if(!pr||!pr.then)return true;
     pr.then(function(res){
@@ -240,12 +372,12 @@ td.num,th.num{text-align:right}
     var list=loadQuizzes();
     state.code=code;state.resuming=true;state.phase='pick';
     app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="small">Reading the room ...</p></div>';
-    oqAuth.ready.then(function(){
+    useSiteSession().then(function(){
       state.relay=makeRelay(code,onRoom);
       var tries=0;
       var wait=setInterval(function(){
         tries++;
-        var m=(state.room&&state.room.meta)||null;
+        var m=(state.room&&getPath(state.room,'public/meta'))||null;
         if(m){
           clearInterval(wait);
           var q=null;
@@ -293,7 +425,8 @@ td.num,th.num{text-align:right}
       var ids=q.options.map(function(o){return o&&o.id}).filter(function(x){return typeof x==='string'&&x});
       if(ids.length!==q.options.length)return handoffRefuse('question '+(i+1)+' has an option without an id');
       if(typeof q.correctOptionId!=='string'||ids.indexOf(q.correctOptionId)<0)return handoffRefuse('question '+(i+1)+' has no correct option matching its own options');
-      if(typeof q.explanation!=='string'||!q.explanation)return handoffRefuse('question '+(i+1)+' has no explanation');
+      /* The explanation is optional everywhere else - the maker says so - so it
+         cannot be what stops a room opening. A missing one is simply blank. */
     }
     var st=entry.settings||{},live=st.live||null;
     if(!live||typeof live!=='object')return handoffRefuse('it carries no live settings');
@@ -302,7 +435,7 @@ td.num,th.num{text-align:right}
     if(entry.rulesVersion==null)return handoffRefuse('it carries no rules version');
     var quiz={id:entry.quizId||id,title:entry.title||'Imported quiz',n:qs.length,qs:qs.map(function(q){
       var ids2=q.options.map(function(o){return o.id});
-      return {q:q.prompt,c:q.options.map(function(o){return String(o.text)}),a:ids2.indexOf(q.correctOptionId),w:q.explanation,optionIds:ids2};
+      return {q:q.prompt,c:q.options.map(function(o){return String(o.text)}),a:ids2.indexOf(q.correctOptionId),w:(typeof q.explanation==='string'?q.explanation:''),optionIds:ids2};
     })};
     state.limit=live.seconds;state.points=live.correct;state.bonus=!!live.speedBonus;state.rulesVersion=entry.rulesVersion;
     state.settingsNote='frozen handoff: '+state.limit+' seconds, '+state.points+' points, speed bonus '+(state.bonus?'on':'off')+', rules version '+state.rulesVersion;
@@ -328,9 +461,23 @@ td.num,th.num{text-align:right}
     });
     return out;
   }
+  /* The quiz name on top of every play screen, with the counter under it. The
+     teacher looks at this screen all lesson; the name is what tells them which
+     quiz is running, and the counter is what tells them how far in they are. */
+  function bar(extra){
+    var t=(state.quiz&&state.quiz.title)||'';
+    if(!t&&!extra)return '';
+    return '<div class="qbar">'+(t?'<div class="qname" title="'+esc(t)+'">'+esc(t)+'</div>':'')+
+      (extra?'<div class="qmeta">'+extra+'</div>':'')+'</div>';
+  }
+  function counter(m){
+    if(!m||typeof m.qIndex!=='number')return '';
+    var n=m.qIndex+1, of=(typeof m.total==='number')?m.total:null;
+    return 'Question '+n+(of?' of '+of:'');
+  }
   function screenLobby(){
     state.phase='lobby';
-    var players=state.room.players||{};
+    var players=getPath(state.room,'public/players')||{};
     var dn=uniqueNames(players);
     var names=Object.keys(players).map(function(k){return {pid:k,name:dn[k]}});
     app.innerHTML='<div class="panel"><h1>'+esc(state.quiz.title)+'</h1>'+
@@ -340,15 +487,15 @@ td.num,th.num{text-align:right}
       '<h2>Who is in ('+names.length+')</h2><div class="players" id="pl">'+
       (names.length?names.map(function(p){
         var pl=players[p.pid]||{};var seen=pl.seen||0;var live=(Date.now()-(state.clockOffset||0))-seen<20000;
-        return '<span class="chip"><i title="'+(live?'connected':'not connected')+'" style="display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.4rem;background:'+(live?'#2fb36a':'#9aa4ae')+'"></i>'+esc(p.name)+'<button data-kick="'+esc(p.pid)+'" title="Remove">&times;</button></span>';
+        /* The kick control is not offered in this build: the deployed rules refuse a host
+           write to another player's node, so a button here would fail in front of the class. */
+        return '<span class="chip"><i title="'+(live?'connected':'not connected')+'" style="display:inline-block;width:.55rem;height:.55rem;border-radius:50%;margin-right:.4rem;background:'+(live?'#2fb36a':'#9aa4ae')+'"></i>'+esc(p.name)+'</span>';
       }).join(''):'<span class="small">Nobody yet.</span>')+
       '</div>'+
       '<div style="margin-top:1rem"><button class="go" id="start" '+(names.length?'':'disabled')+'>Start the game</button>'+
       '<button class="ghost" id="cancel">Close room</button></div></div>';
     drawQR(playerUrl());
-    Array.prototype.forEach.call(app.querySelectorAll('[data-kick]'),function(b){
-      b.onclick=function(){var pid=b.getAttribute('data-kick');var pl=state.room.players||{};if(pl[pid]){state.relay.put('players/'+pid,null);}};
-    });
+    /* No kick control is rendered, so nothing is wired for one. */
     document.getElementById('start').onclick=function(){startGame();};
     document.getElementById('cancel').onclick=function(){closeRoom();};
   }
@@ -371,7 +518,7 @@ td.num,th.num{text-align:right}
        an answer or a reveal can never be read against a different question. */
     var questionId='q'+(state.qIndex+1)+'-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,6);
     state.questionId=questionId;
-    var old=state.room.meta||{};
+    var old=getPath(state.room,'public/meta')||{};
     /* One write: index, content, phase, start time and question id land
        together, and the previous question's answer and explanation are wiped.
        The correct answer is NOT written here: it stays on this host screen and
@@ -384,12 +531,19 @@ td.num,th.num{text-align:right}
       runId:state.runId||old.runId||null,revision:state.rev,
       q:{text:q.q,options:q.c.slice(),optionIds:(q.optionIds||null)},qStart:opens,closesAt:opens+state.limit*1000,
       openedAt:{'.sv':'timestamp'},
+      /* The speed bonus is a room setting, published with the question so the
+         player page scores exactly the way the board does. */
+      bonus:state.bonus?1:0,
       limit:state.limit,points:state.points,correct:null,why:null};
-    save('meta',meta);
+    save(LR.path.meta,meta);
+    /* The key - the correct option and the explanation - lives in its own
+       host-only node. The room can read neither until the reveal writes them,
+       and the reveal is keyed to this question's id. */
+    save(LR.path.keyFor(questionId),LR.key(questionId,state.answersKey[state.qIndex],(state.quiz.qs[state.qIndex]||{}).w||''));
     /* The deadline is the server's, not this laptop's: read the stored opening
        time back and measure from it, correcting for this machine's clock. */
     setTimeout(function(){
-      var cur=(state.room&&state.room.meta)||{};
+      var cur=(state.room&&getPath(state.room,'public/meta'))||{};
       if(typeof cur.openedAt==='number'){
         /* How far this machine's clock is from the server's. */
         state.clockOffset=Date.now()-(cur.openedAt+700);
@@ -402,11 +556,11 @@ td.num,th.num{text-align:right}
   }
   function screenQuestion(fresh){
     state.phase='question';
-    var m=fresh||state.room.meta||{};var q=m.q;
+    var m=fresh||getPath(state.room,'public/meta')||{};var q=m.q;
     if(!q){return}
-    var players=state.room.players||{};
-    var answered=0;Object.keys(players).forEach(function(k){if(getPath(players[k],'answers/'+m.qIndex))answered++;});
-    app.innerHTML='<div class="panel"><p class="small">Question '+(m.qIndex+1)+' of '+m.total+' · '+answered+' of '+Object.keys(players).length+' answered</p>'+
+    var players=getPath(state.room,'public/players')||{};
+    var answered=answeredCount(m.questionId);
+    app.innerHTML='<div class="panel">'+bar(counter(m)+' · '+answered+' of '+Object.keys(players).length+' answered')+
       '<div class="q">'+esc(q.text)+'</div><div class="bar"><div id="pb"></div></div>'+
       '<div class="opts">'+q.options.map(function(o,i){return '<div class="opt"><i style="background:'+['#f5513e','#1a8fd6','#2fb36a','#f2a900'][i]+'">'+'ABCD'[i]+'</i><span>'+esc(o)+'</span></div>';}).join('')+'</div>'+
       '<div style="margin-top:1rem"><button class="go" id="reveal">Show the answer now</button>'+
@@ -422,8 +576,8 @@ td.num,th.num{text-align:right}
       var now=(Date.now()-(state.clockOffset||0));
       var left=T-(now-m.qStart);
       var pb=document.getElementById('pb');if(pb)pb.style.width=Math.max(0,Math.min(100,left/T*100))+'%';
-      var players=state.room.players||{};var n=Object.keys(players).length,a=0;
-      Object.keys(players).forEach(function(k){if(getPath(players[k],'answers/'+m.qIndex))a++;});
+      var players=getPath(state.room,'public/players')||{};var n=Object.keys(players).length;
+      var a=answeredCount(m.questionId);
       var head=document.querySelector('.panel .small');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total+' · '+a+' of '+n+' answered';
       /* Never act on a question whose own data has not landed yet: a stale
          copy carries the previous question's start time and would fire at once. */
@@ -437,7 +591,7 @@ td.num,th.num{text-align:right}
      opening time forward by however long the pause lasted; +10 seconds extends
      the limit, which the rules already use as the answer window. */
   function togglePause(){
-    var m=Object.assign({},state.room.meta||{});
+    var m=Object.assign({},getPath(state.room,'public/meta')||{});
     if(!m.q||m.phase!=='question')return;
     state.rev=(state.rev||0)+1;
     if(m.pausedAt){
@@ -451,44 +605,49 @@ td.num,th.num{text-align:right}
       m.pausedAt=Date.now()-(state.clockOffset||0);
     }
     m.revision=state.rev;
-    save('meta',m);
+    save(LR.path.meta,m);
     screenQuestion(m);
   }
   function addTenSeconds(){
-    var m=Object.assign({},state.room.meta||{});
+    var m=Object.assign({},getPath(state.room,'public/meta')||{});
     if(!m.q||m.phase!=='question')return;
     state.rev=(state.rev||0)+1;
     m.limit=(m.limit||LIMIT_DEFAULT)+10;
     m.closesAt=(m.closesAt||0)+10000;
     m.revision=state.rev;
-    save('meta',m);
+    save(LR.path.meta,m);
     screenQuestion(m);
   }
   function reveal(){
     if(state.busy)return;state.busy=true;
     clearInterval(state.tick);
-    var m=state.room.meta||{};var q=m.q;
+    var m=getPath(state.room,'public/meta')||{};var q=m.q;
     /* A reveal belongs to one question only. If the room has moved on, drop it. */
     if(!q||!state.questionId||m.questionId!==state.questionId){state.busy=false;return}
     var qi=state.qIndex;
     var correct=state.answersKey[qi];
     var counts=q.options.map(function(){return 0});
-    var players=state.room.players||{};
-    Object.keys(players).forEach(function(k){var a=getPath(players[k],'answers/'+m.qIndex);var ci=answerIndex(m.qIndex,a);if(ci>=0&&counts[ci]!=null)counts[ci]++;});
+    var players=getPath(state.room,'public/players')||{};
+    var ans=answersFor(m.questionId);
+    Object.keys(ans).forEach(function(k){var ci=answerIndex(m.qIndex,ans[k]);if(ci>=0&&counts[ci]!=null)counts[ci]++;});
     var board=computeBoard(correct);
     /* Phase, answer and explanation go in one write, tagged with the question id. */
     state.rev=(state.rev||0)+1;
-    var answered=0;Object.keys(players).forEach(function(k){if(getPath(players[k],'answers/'+m.qIndex))answered++;});
+    var answered=answeredCount(m.questionId);
     var meta=Object.assign({},m,{phase:'reveal',correct:correct,why:(state.quiz.qs[qi]||{}).w||'',revision:state.rev,counts:counts,answeredCount:answered,playerCount:Object.keys(players).length});
-    save('meta',meta);
-    save('board',board);
+    save(LR.path.meta,meta);
+    save(LR.path.board,publicBoard(board));
+    /* The reveal record, keyed to the question it belongs to: a reveal for any
+       other question is refused by the rules, so a late write cannot land on
+       the next question's screen. */
+    save(LR.path.reveal(m.questionId),LR.reveal(correct,(state.quiz.qs[qi]||{}).w||''));
     state.busy=false;
     screenReveal(correct,counts,board);
   }
   function screenReveal(correct,counts,board){
     state.phase='reveal';
-    var m=state.room.meta||{};var q=m.q;
-    app.innerHTML='<div class="panel"><p class="small">Question '+(m.qIndex+1)+' of '+m.total+'</p>'+
+    var m=getPath(state.room,'public/meta')||{};var q=m.q;
+    app.innerHTML='<div class="panel">'+bar(counter(m))+
       '<div class="q">'+esc(q.text)+'</div>'+
       '<div class="opts">'+q.options.map(function(o,i){
         return '<div class="opt'+(i===correct?' right':'')+'"><i style="background:'+['#f5513e','#1a8fd6','#2fb36a','#f2a900'][i]+'">'+'ABCD'[i]+'</i><span>'+esc(o)+'</span><span class="n">'+counts[i]+'</span></div>';
@@ -504,6 +663,21 @@ td.num,th.num{text-align:right}
      that took its place. */
   /* An answer may name its option by position (old quizzes) or by option id
      (the unified handoff). Resolve both to a position. */
+  /* Answers live in their own node, one child per question and one per player:
+     answers/<questionId>/<playerId>. The board and every count read them here,
+     never from the player record. */
+  function answersFor(qid){
+    if(!qid)return {};
+    return getPath(state.room,'answers/'+qid)||{};
+  }
+  function answeredCount(qid){return Object.keys(answersFor(qid)).length}
+  /* The correct option for a question, from the host-only key node. Written per
+     question id, so it survives a resume and can never be read by a player. */
+  function correctFor(qid){
+    var k=getPath(state.room,'key')||{};
+    if(qid&&k[qid]&&typeof k[qid].correct==='number')return k[qid].correct;
+    return null;
+  }
   function answerIndex(qi,a){
     if(!a)return -1;
     if(typeof a.c==='number')return a.c;
@@ -514,6 +688,14 @@ td.num,th.num{text-align:right}
     return 'ABCD'.indexOf(a.optionId);
   }
   function arm(el,fn){if(!el)return;var t0=Date.now();el.onclick=function(ev){if(Date.now()-t0<300)return;fn(ev)}}
+  /* The board is read by every player, so it carries no player id: name,
+     correct, points and average time only. The host keeps its own rows with the
+     id in memory for ordering and for the roster. */
+  function publicBoard(rows){
+    return (rows||[]).map(function(r){
+      return {name:r.name,correct:r.correct,score:r.score,avg:(r.avg==null?null:r.avg)};
+    });
+  }
   function boardTable(rows,withRank){
     if(!rows.length)return '<p class="small">Nobody has answered yet.</p>';
     var time=withRank&&rows.some(function(r){return typeof r.avg==='number'});
@@ -523,18 +705,24 @@ td.num,th.num{text-align:right}
       '</tbody></table>'+(withRank?'<p class="small">Correct answers decide the order. Points separate students on the same number correct, and average time separates them when the points are level too.</p>':'');
   }
   function computeBoard(correctOverride){
-    var m=state.room.meta||{};var P=m.points||P_DEFAULT;var T=(m.limit||LIMIT_DEFAULT)*1000;
-    var key=state.answersKey.slice();
-    if(typeof correctOverride==='number')key[m.qIndex]=correctOverride;
-    var players=state.room.players||{};
+    var m=getPath(state.room,'public/meta')||{};var P=m.points||P_DEFAULT;var T=(m.limit||LIMIT_DEFAULT)*1000;
+    /* The room's own setting wins, so a resumed room keeps the rule it started with. */
+    var bonusOn=(typeof m.bonus==='number')?!!m.bonus:!!state.bonus;
+    var players=getPath(state.room,'public/players')||{};
     var dn=uniqueNames(players);
+    /* Answers are keyed by question id, so the board walks the answer node and
+       asks the host-only key node which option was right. Nothing here depends
+       on the question still being on screen. */
+    var allAnswers=getPath(state.room,'answers')||{};
     var rows=Object.keys(players).map(function(pid){
-      var p=players[pid]||{};var ans=p.answers||{};var correct=0,bonus=0,tsum=0;
-      Object.keys(ans).forEach(function(k){
-        var a=ans[k];var kk=key[parseInt(k,10)];
-        var ci=answerIndex(parseInt(k,10),a);
-        var el=(a&&typeof a.ms==='number')?a.ms:(a&&typeof a.at==='number'?a.at:0);
-        if(a&&typeof kk==='number'&&ci===kk){correct++;var ms=Math.min(Math.max(0,el||0),T);tsum+=ms;if(state.bonus)bonus+=Math.round(0.5*P*(1-ms/T));}
+      var p=players[pid]||{};var correct=0,bonus=0,tsum=0;
+      Object.keys(allAnswers).forEach(function(qid){
+        var a=(allAnswers[qid]||{})[pid];if(!a)return;
+        var kk=correctFor(qid);
+        if(typeof kk!=='number')return;
+        var ci=answerIndex(state.questionId===qid?state.qIndex:0,a);
+        var el=(a&&typeof a.at==='number')?a.at:((a&&typeof a.ms==='number')?a.ms:0);
+        if(ci===kk){correct++;var ms=Math.min(Math.max(0,el||0),T);tsum+=ms;if(bonusOn)bonus+=Math.round(0.5*P*(1-ms/T));}
       });
       var score=correct*P+bonus;
       return {pid:pid,name:dn[pid]||p.name||'?',correct:correct,score:score,avg:correct?tsum/correct:Number.MAX_SAFE_INTEGER};
@@ -549,7 +737,7 @@ td.num,th.num{text-align:right}
   }
   /* Teacher-only results export. No new room state: the board is already there. */
   function exportResults(){
-    var board=Array.isArray(state.room.board)?state.room.board:computeBoard();
+    var board=Array.isArray(getPath(state.room,'public/board'))?getPath(state.room,'public/board'):computeBoard();
     var lines=['Rank,Name,Correct,Points,Average seconds'];
     board.forEach(function(r,i){
       var name=String(r.name==null?'':r.name).replace(/"/g,'""');
@@ -565,21 +753,28 @@ td.num,th.num{text-align:right}
     clearInterval(state.tick);
     var board=computeBoard();
     state.rev=(state.rev||0)+1;
-    save('board',board);
-    save('meta',Object.assign({},state.room.meta||{},{phase:'end',revision:state.rev}));
+    save(LR.path.board,publicBoard(board));
+    save(LR.path.meta,Object.assign({},getPath(state.room,'public/meta')||{},{phase:'end',revision:state.rev}));
     state.phase='end';
-    app.innerHTML='<div class="panel"><h1>Final board</h1>'+boardTable(board,true)+
+    app.innerHTML='<div class="panel">'+bar('Finished · '+((state.quiz&&state.quiz.qs&&state.quiz.qs.length)||0)+' questions')+'<h1>Final board</h1>'+boardTable(board,true)+
       '<div style="margin-top:1rem"><button class="go" id="again">Play again (new room)</button>'+
       '<button class="ghost" id="export">Export results (CSV)</button>'+
-      '<button class="warn" id="close">Close room and delete it</button></div>'+
-      '<p class="small" style="margin-top:.8rem">The room is deleted when you close it. Nothing is kept on the site.</p></div>';
+      '<button class="warn" id="close">Close the room</button></div>'+
+      '<p class="small" style="margin-top:.8rem">Closing ends the room for everyone. The room record stays in the database and is cleared separately; nothing is kept on the site.</p></div>';
     document.getElementById('again').onclick=function(){state.relay.remove();state.room={};screenPick();};
     var ex=document.getElementById('export');if(ex)ex.onclick=exportResults;
     document.getElementById('close').onclick=function(){closeRoom();};
   }
   function closeRoom(){
     clearInterval(state.tick);
-    if(state.relay)state.relay.remove();
+    /* The deployed rules for this node refuse a delete, so the room is closed by
+       marking it finished. The node stays until it is removed from the console. */
+    try{
+      if(state.relay&&state.code&&state.room&&getPath(state.room,'public/meta')){
+        state.rev=(state.rev||0)+1;
+        state.relay.put('public/meta',Object.assign({},getPath(state.room,'public/meta'),{phase:'finished',revision:state.rev}));
+      }
+    }catch(e){}
     try{localStorage.removeItem('oqlive.host')}catch(e){}
     state.room={};state.code=null;state.relay=null;
     screenPick();
@@ -595,24 +790,31 @@ td.num,th.num{text-align:right}
       return;
     }
     if(state.phase==='lobby'){screenLobby();return}
-    if(state.phase==='question'){screenQuestion();return}
+    if(state.phase==='question'){
+      /* Rebuild the question screen only when the question itself changes.
+         Rebuilding it for every answer update re-armed the reveal button, and
+         arm() ignores clicks for 300ms, so a teacher clicking right after the
+         last student answered got nothing. The live counter is the tick's job. */
+      if(state.questionId===m.questionId&&document.getElementById('reveal'))return;
+      screenQuestion();return;
+    }
   }
   function renderRevealFromRoom(m){
-    var players=state.room.players||{};
+    var players=getPath(state.room,'public/players')||{};
     var counts=(m.q.options||[]).map(function(){return 0});
-    Object.keys(players).forEach(function(k){var a=getPath(players[k],'answers/'+m.qIndex);
-      var ci=answerIndex(m.qIndex,a);
+    var ans=answersFor(m.questionId);
+    Object.keys(ans).forEach(function(k){var ci=answerIndex(m.qIndex,ans[k]);
       if(ci>=0&&counts[ci]!=null)counts[ci]++;});
-    var board=Array.isArray(state.room.board)?state.room.board:computeBoard();
+    var board=Array.isArray(getPath(state.room,'public/board'))?getPath(state.room,'public/board'):computeBoard();
     state.phase='reveal';
     screenReveal(typeof m.correct==='number'?m.correct:state.answersKey[m.qIndex],counts,board);
   }
   function renderEndFromRoom(){
-    var board=Array.isArray(state.room.board)?state.room.board:computeBoard();
-    app.innerHTML='<div class="panel"><h1>Final board</h1>'+boardTable(board,true)+
+    var board=Array.isArray(getPath(state.room,'public/board'))?getPath(state.room,'public/board'):computeBoard();
+    app.innerHTML='<div class="panel">'+bar('Finished')+'<h1>Final board</h1>'+boardTable(board,true)+
       '<div style="margin-top:1rem"><button class="go" id="again">Play again (new room)</button>'+
       '<button class="ghost" id="export">Export results (CSV)</button>'+
-      '<button class="warn" id="close">Close room and delete it</button></div></div>';
+      '<button class="warn" id="close">Close the room</button></div></div>';
     document.getElementById('again').onclick=function(){state.relay.remove();state.room={};screenPick();};
     var ex2=document.getElementById('export');if(ex2)ex2.onclick=exportResults;
     document.getElementById('close').onclick=function(){closeRoom();};
@@ -620,22 +822,18 @@ td.num,th.num{text-align:right}
   /* Leaving the page ends the room too. keepalive lets the delete finish after
      the page is gone; if the browser kills it anyway, the room expires and the
      next device that holds its code clears it. */
-  window.addEventListener('pagehide',function(){
-    if(!state.code||!state.relay||state.relay.mode!=='rtdb')return;
-    try{
-      var t=oqAuth.token();
-      fetch(String(window.OQ_LIVE_DB).replace(/\/+$/,'')+'/liveQuiz/'+state.code+'.json'+(t?'?auth='+encodeURIComponent(t):''),{method:'DELETE',keepalive:true});
-    }catch(e){}
-  });
+  /* The room node is not deleted on unload: the deployed rules refuse a delete
+     there, so the room is closed by marking it finished (see closeRoom). */
   (function sweepOldRoom(){
     var c=null;try{c=localStorage.getItem('oqlive.host')}catch(e){}
     if(!c)return;
     oqAuth.ready.then(function(){
       var t=oqAuth.token();
-      var b=String(window.OQ_LIVE_DB).replace(/\/+$/,'')+'/liveQuiz/'+c+'.json'+(t?'?auth='+encodeURIComponent(t):'');
+      var b=String(liveDb()).replace(/\/+$/,'')+'/liveQuiz/'+c+'.json'+(t?'?auth='+encodeURIComponent(t):'');
       return fetch(b).then(function(r){
         if(r.ok)return;
-        return fetch(b,{method:'DELETE'}).then(function(){try{localStorage.removeItem('oqlive.host')}catch(e){}});
+        /* a delete is refused on this node, so only the local pointer is cleared */
+        try{localStorage.removeItem('oqlive.host')}catch(e){}
       });
     }).catch(function(){});
   })();

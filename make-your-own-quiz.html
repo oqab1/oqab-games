@@ -1,10 +1,16 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
+<head><script src="/shared/env-scope.js"></script><meta name="robots" content="index,follow">
+<script>/* The quiz maker is create-quiz.html now. This page still plays a quiz that
+   someone shared with the whole quiz inside the link (#q=...), because those
+   links are already in students' hands and must keep working. Any other visit -
+   an old bookmark, an old post, a link in a lesson - goes to the current maker. */
+(function(){try{if(/#q=[A-Za-z0-9_-]+/.test(location.hash||''))return;location.replace('create-quiz.html');}catch(e){}})();
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Make your own quiz · Oqab Practice</title>
-<meta name="description" content="Paste your own questions and play them with Mr. Ahmed Oqab's Practice engine: four options, +15 for a right answer, -5 for a wrong one, and an explanation under every answer. Save it to Student Quizzes and send it to a friend.">
+<meta name="description" content="Paste your own questions and play them with Mr. Ahmed Oqab's Practice engine: four options, +15 for a right answer, -5 for a wrong one, and an explanation under every answer. Save it to Community Quizzes and send it to a friend.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bree+Serif&display=swap" rel="stylesheet">
@@ -241,7 +247,7 @@ pre.prompt{background:#f3eee2;border-radius:.5rem;padding:.7rem;white-space:pre-
 @media(max-width:560px){.nav .sm{display:inline}.nav .lg{display:none}.nav{padding:0 .45rem;gap:.1rem}.nav a.brand{font-size:1.05rem;margin-right:.3rem}.nav a.navlink{font-size:.92rem;padding:.45rem .4rem}.topbar h2{order:9;flex:1 1 100%;font-size:1.05rem;margin:.1rem 0}}
 @media(max-width:430px){.nav a.homelink{display:none}}
 </style>
-<link rel="stylesheet" href="/shared/nav.css">
+<link rel="stylesheet" href="/shared/nav.css?v=v1.21">
 <!-- oq:icons - one shared brand icon set for every section -->
 <link rel="icon" href="/assets/logo/favicon.ico" sizes="any">
 <link rel="icon" type="image/png" sizes="16x16" href="/assets/logo/favicon-16.png">
@@ -257,12 +263,12 @@ pre.prompt{background:#f3eee2;border-radius:.5rem;padding:.7rem;white-space:pre-
   <a class="navlink" href="index.html">Sets</a>
   <a class="navlink" href="how-to-make-a-quiz.html"><span class="lg">How to make a quiz</span><span class="sm">How to</span></a>
   <span class="sp"></span>
-  <a class="navlink" href="https://oqab1.github.io/" title="Mr. Ahmed Oqab home" class="navlink homelink">Home</a>
+  <a class="navlink" href="/" title="Mr. Ahmed Oqab home" class="navlink homelink">Home</a>
 </div>
 <div id="app"></div>
 
-<script src="/shared/live-contract.js"></script>
-<script src="/shared/uqe.js"></script>
+<script src="/shared/live-contract.js?v=v1.21"></script>
+<script src="/shared/uqe.js?v=v1.21"></script>
 <script>
 (function(){
 'use strict';
@@ -416,7 +422,7 @@ function parse(text){
 }
 
 function heroHTML(){
-  return '<div class="hero"><img class="oq-avatar hero-av" src="photo-192.webp" srcset="photo-96.webp 96w, photo-192.webp 192w" sizes="64px" width="64" height="64" alt="Mr. Ahmed Oqab" decoding="async"><h1>Make your own quiz</h1><p>Paste your questions, check every line, then play. Right answer +15, wrong answer -15, and every answer has a reason.</p></div>';
+  return '<div class="hero"><img class="oq-avatar hero-av" src="photo-192.webp" srcset="photo-96.webp 96w, photo-192.webp 192w" sizes="64px" width="64" height="64" alt="Mr. Ahmed Oqab" decoding="async"><h1>Make your own quiz</h1><p>Paste your questions, check every line, then play. Right answer +15, nothing lost for a wrong one, and every answer has a reason.</p></div>';
 }
 
 var PROMPT = "You are writing a multiple-choice quiz for a Grade 7 English class.\n\nTopic: [write your topic here]\n\nWrite exactly 30 questions on that topic.\n\nRules:\n1. Exactly 30 questions, in order. Do not number them.\n2. Every question has four options and only one correct answer.\n3. Nothing may be answered by typing a word: every question must be answerable by choosing one of the four options.\n4. Use American spelling, and keep the English simple and clear.\n5. Do not make the correct answer the longest option every time, and vary which letter is correct.\n6. Nothing about romance, and nothing against religion or culture.\n\nReturn only the questions, in exactly this format, with one blank line between questions, nothing before the first Q: and nothing after the last WHY:.\n\nQ: the question text\nA) first option\nB) second option\nC) third option\nD) fourth option\nANSWER: B\nWHY: one short sentence saying why that answer is right";
@@ -452,7 +458,7 @@ function statusHTML(res){
     h+='<ul class="problems">'+res.errors.map(function(e){return '<li><span class="ln">Line '+e.line+'</span><span>'+esc(e.msg)+'</span></li>'}).join('')+'</ul>';
     h+='<p class="hint" style="margin:.7rem 0 0">The quiz cannot start until these lines are fixed.</p>';
   }else{
-    h+='<p class="hint" style="margin:.5rem 0 0">Every question has four options, one ANSWER: and one WHY:. You can play it now, save it to Student Quizzes, or send the link to a friend.</p>'+(String(S.author||'').trim()?'':'<p class="hint" style="margin:.2rem 0 0;color:#a63512">Add your name at the top: it shows on your own screen and in your library on this device, not on the quiz you share.</p>');
+    h+='<p class="hint" style="margin:.5rem 0 0">Every question has four options, one ANSWER: and one WHY:. You can play it now, save it to Community Quizzes, or send the link to a friend.</p>'+(String(S.author||'').trim()?'':'<p class="hint" style="margin:.2rem 0 0;color:#a63512">Add your name at the top: it shows on your own screen and in your library on this device, not on the quiz you share.</p>');
   }
   if(res.warnings.length){
     h+='<p class="hint" style="margin:.8rem 0 .2rem"><b>Check these (they still play):</b></p><ul class="problems warn">'+res.warnings.map(function(e){return '<li><span class="ln">Line '+e.line+'</span><span>'+esc(e.msg)+'</span></li>'}).join('')+'</ul>';
@@ -597,7 +603,7 @@ function next(){
 var SUBJECTS=['English','Math','Science','Social Studies','Arabic','Islamic Studies','Computer','Art','Other'];
 var GRADES=['7','8','9','10','11','12'];
 
-/* Save into the Student Quizzes section. The section and grade are chosen here, at save
+/* Save into the Community Quizzes section. The section and grade are chosen here, at save
    time. No student name is stored with the quiz: a quiz may be public, a student may not. */
 function saveToStudentQuizzes(){
   if(!S.quiz||!S.quiz.length)return;
@@ -612,7 +618,7 @@ function saveToStudentQuizzes(){
   var say=function(t){ if(el)el.textContent=t; S.quizSaveMsg=t; };
   S.pendingRec=rec;
   if(window.OQZ&&OQZ.user&&OQZ.user()){ sendToTeacher(rec,say); return; }
-  say('Saved to Student Quizzes on this device: '+subj+' · Grade '+grade+'. Sign in below to send it to Mr. Ahmed.');
+  say('Saved to Community Quizzes on this device: '+subj+' · Grade '+grade+'. Sign in below to send it to Mr. Ahmed.');
   var box=$('#signbox'); if(box)box.hidden=false;
 }
 
@@ -623,7 +629,7 @@ function sendToTeacher(rec,say){
     var guard=new Promise(function(_,rej){setTimeout(function(){rej(new Error('no answer from the server after 15 seconds'))},15000)});
     Promise.race([OQZ.submit(payload),guard])
       .then(function(){ S.savedOnce=true; var btn=document.querySelector('[data-act="saveq"]'); if(btn){btn.disabled=true;btn.textContent='Saved';}
-        say('Sent to Mr. Ahmed: '+rec.subject+' · Grade '+rec.grade+'. He checks it before it appears in Student Quizzes.'); var b=$('#signbox'); if(b)b.hidden=true; })
+        say('Sent to Mr. Ahmed: '+rec.subject+' · Grade '+rec.grade+'. He checks it before it appears in Community Quizzes.'); var b=$('#signbox'); if(b)b.hidden=true; })
       .catch(function(e){ say('It did not reach Mr. Ahmed: '+(e&&e.message?e.message:'unknown error')+'.'); });
   }catch(e){
     say('The send step failed: '+(e&&e.message?e.message:'unknown error')+'.');
@@ -637,7 +643,7 @@ function signInAndSend(){
   var pin=(($('#stpin')||{}).value||'').trim();
   if(!rec){ say('Save the quiz first, then sign in.'); return; }
   if(!code||!pin){ say('Type your student code and PIN.'); return; }
-  if(!window.OQAccount||!OQAccount.signIn){ say('The sign-in service is not on this page. Open Student Quizzes and sign in there.'); return; }
+  if(!window.OQAccount||!OQAccount.signIn){ say('The sign-in service is not on this page. Open Community Quizzes and sign in there.'); return; }
   say('Signing in…');
   OQAccount.signIn(code,pin).then(function(){
     return (window.OQZ&&OQZ.refreshUser)?OQZ.refreshUser():null;
@@ -665,9 +671,26 @@ function addTeamGame(){
 function b64e(bytes){var s='';for(var i=0;i<bytes.length;i++)s+=String.fromCharCode(bytes[i]);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
 function b64d(str){var s=String(str).replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';var bin=atob(s);var out=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
 
+/* The questions to share: the ones being played, or, on the paste screen, the
+   ones the checker can read from the box right now. Sharing must never depend on
+   having pressed Play first. */
+function shareQuestions(){
+  if(S.screen==='paste'){
+    var res=parse(S.text);
+    if(res.errors.length||!res.qs.length)return {qs:null,reason:'fix'};
+    return {qs:res.qs,reason:''};
+  }
+  if(S.quiz&&S.quiz.length)return {qs:S.quiz,reason:''};
+  return {qs:null,reason:'empty'};
+}
+
 function packQuiz(){
   /* The share link carries no name: a quiz link gets forwarded, and a student's name must not ride in a URL. The maker's own screen still shows it. */
-  var obj={v:1,a:'',t:String(S.title||'My quiz').slice(0,60),q:S.quiz.map(function(q){return [q.q,q.opts,q.a,q.why]})};
+  var pick=shareQuestions();
+  if(!pick.qs)return Promise.reject(new Error(pick.reason||'empty'));
+  var obj={v:1,a:'',t:String(S.title||'My quiz').slice(0,60),
+    s:String(S.subject||'').slice(0,30),g:String(S.grade||''),l:String(S.level||''),
+    q:pick.qs.map(function(q){return [q.q,q.opts,q.a,q.why]})};
   var raw=new TextEncoder().encode(JSON.stringify(obj));
   if(typeof CompressionStream==='function'){
     try{
@@ -709,8 +732,13 @@ function unpackQuiz(payload){
 }
 
 function quizLink(){
-  return packQuiz().then(function(p){
-    return location.origin+location.pathname+'#q='+p;
+  var p;
+  try{p=packQuiz()}catch(e){return Promise.reject(e)}
+  return p.then(function(payload){
+    /* The link goes to the shared chooser, not back into this editor: a friend
+       opening it gets Solo, Team and Live with the same questions. */
+    var dir=location.pathname.replace(/[^/]*$/,'');
+    return location.origin+dir+'#q='+payload;
   });
 }
 
@@ -722,7 +750,10 @@ function showShare(){
     var warn=url.length>6000?'<p class="hint" style="color:#a63512">This quiz is big, so the link is long. Some apps cut long links.</p>':'';
     box.innerHTML='<div class="sharebox"><p class="hint" style="margin:.7rem 0 .3rem">Send this link. Your friend gets your quiz; your name is not in the link.</p><input id="linkin" readonly value="'+esc(url)+'"><div class="actions"><button class="b-blue" data-act="copy">Copy link</button><span class="hint" id="copied" style="margin:0"></span></div>'+warn+'</div>';
     var inp=$('#linkin');if(inp){inp.focus();inp.select()}
-  }).catch(function(){box.innerHTML='<p class="hint">The link could not be made in this browser.</p>'});
+  }).catch(function(e){
+    var why=String((e&&e.message)||'');
+    box.innerHTML='<p class="hint" style="color:#a63512">'+(why==='fix'?'Fix the problems above first, then make the link.':why==='empty'?'Write the questions above first, then make the link.':'The link could not be made in this browser.')+'</p>';
+  });
 }
 
 function copyLink(){
@@ -823,7 +854,7 @@ function teacherHTML(){
   if(!unlocked()){
     return '<div class="wrap"><div class="qcard"><div class="qtop"><span>Teacher</span><span class="pill">Saved quizzes</span></div>'+
     '<p class="hint">Sign in as the teacher on the main site, then come back to this page to see every quiz saved from this site.</p>'+
-    '<div class="actions">'+(deviceTeacher()?'<button class="b-green big" data-act="unlock">Open my saved quizzes on this device</button>':'')+'<a class="b-blue big" href="https://oqab1.github.io/" target="_blank" rel="noopener">Sign in on the main site</a><button class="b-dark" data-act="edit">\u2190 Back</button></div>'+
+    '<div class="actions">'+(deviceTeacher()?'<button class="b-green big" data-act="unlock">Open my saved quizzes on this device</button>':'')+'<a class="b-blue big" href="/" target="_blank" rel="noopener">Sign in on the main site</a><button class="b-dark" data-act="edit">\u2190 Back</button></div>'+
     (deviceTeacher()?'<p class="hint">This device was signed in as the teacher before, so you can open the saved list here without signing in again.</p>':'')+
     '<p class="hint" id="terr" style="color:#a63512"></p></div></div>';
   }
@@ -979,10 +1010,10 @@ boot(true);
 </script>
 
 <div data-oqfooter></div>
-<script src="/shared/footer.js"></script>
-<script src="/shared/firebase-config.js"></script>
-<script src="/shared/quizzes.js"></script>
-<script src="/shared/account.js"></script>
-<script src="/shared/nav.js"></script>
+<script src="/shared/footer.js?v=v1.21"></script>
+<script src="/shared/firebase-config.js?v=v1.21"></script>
+<script src="/shared/quizzes.js?v=v1.21"></script>
+<script src="/shared/account.js?v=v1.21"></script>
+<script src="/shared/nav.js?v=v1.21"></script>
 </body>
 </html>

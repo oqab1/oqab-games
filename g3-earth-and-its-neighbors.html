@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en">
-<head>
+<head><script src="/shared/env-scope.js"></script><meta name="robots" content="index,follow">
 <meta charset="utf-8">
+<link rel="icon" href="../assets/logo/1-icon-512.png">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b2545">
 <title>Earth and Its Neighbors | Grade 3 Reading · Oqab Practice</title>
@@ -98,7 +99,7 @@ function sNo(){tone(196,.35,0,'sawtooth',.12);tone(147,.4,.2,'sawtooth',.12)}
 function sTap(){tone(660,.07,0,'triangle',.12)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function topbar(extra){
-  return '<div class="top"><a class="g3nav" href="https://oqab1.github.io/oqab-games/" title="Back to Practice">&larr; Practice</a><a class="g3nav" href="https://oqab1.github.io/" title="Oqab hub home">Home</a><img class="oq-avatar g3-av" src="photo-96.webp" width="30" height="30" alt="" decoding="async"><span class="ttl">Earth and Its Neighbors &middot; Grade 3</span>'+(extra||'')+
+  return '<div class="top"><a class="g3nav" href="/oqab-games/" title="Back to Practice">&larr; Practice</a><a class="g3nav" href="/" title="Oqab hub home">Home</a><img class="oq-avatar g3-av" src="photo-96.webp" width="30" height="30" alt="" decoding="async"><span class="ttl">Earth and Its Neighbors &middot; Grade 3</span>'+(extra||'')+
   '<button class="snd" data-act="sound" aria-label="Sound on or off">'+(sound?'&#128266; Sound ON':'&#128263; Sound OFF')+'</button></div>';
 }
 function start(){order=shuffle(DATA.map(function(_,i){return i}));idx=0;picked=-1;revealed=false;score=0;missed=[];screen='play';render()}
