@@ -1537,15 +1537,9 @@ document.addEventListener('DOMContentLoaded',function(){
     if(window.__soloResumedGid&&window.__soloResumedGid===q)return;
     if(g&&typeof go==='function'){try{go('choose',{gid:q})}catch(e){}return}
     if(tries++<25){setTimeout(open,200);return}
-    /* Stay inside whichever build we are on: on a preview the player lives at
-       /preview/quizzes/play/, and a bare /quizzes/play/ would leave the build
-       and land on the live site's copy, which cannot see this quiz. */
-    /* Only the games page hands over, and the player stays inside whichever
-       build we are on: on a preview the player lives at /preview/quizzes/play/.
-       Split on '/preview/oqab-games/' so the prefix is never doubled. */
-    /* The preview build rewrites '/preview/quizzes/play/' inside this file to
-       '/preview/quizzes/play/', so a literal would double the prefix once
-       base already carries it. Two pieces keep one prefix in both builds. */
+    /* Stay inside whichever build we are on: the player must not leave this
+       build and land on the live site's copy, which cannot see this quiz. The
+       base comes from the current path, so the prefix is never doubled. */
     var base=location.pathname.replace(/\/oqab-games\/.*$/,'');
     location.replace(base+'/quizzes'+'/play/?id='+encodeURIComponent(q));
   })();

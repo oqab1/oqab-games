@@ -212,8 +212,8 @@ td.num,th.num{text-align:right}
     /* A "patch" event carries only the fields a PATCH touched, so those fields
        are merged rather than replacing the node. */
     function apply(d,merge){
-      /* note: no bare "/" literal here - the preview build rewrites that string
-         to "/preview/" and the branch would never match */
+      /* note: no bare root-string literal here - a build-time rewrite of that
+         string would leave the branch unable to match */
       if(d.path==='/'||d.path===''||d.path==null){s=d.data||{}}
       else if(merge&&d.data&&typeof d.data==='object'&&!Array.isArray(d.data)){
         var cur=getPath(s,d.path);
