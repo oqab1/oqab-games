@@ -866,10 +866,13 @@ button:disabled{opacity:.5}
     ensureFresh(function(){
       /* The page is current, so a refusal is the room's answer: it has been
          closed or it is gone. Say that, and do not invite a retry loop. */
-      app.innerHTML='<div class="panel wait"><div class="big">Room not found</div>'+
+      app.innerHTML='<div class="panel wait"><div class="big">This room is closed</div>'+
         '<p>We could not find that room. If your teacher gave you this code a while ago, the room may have expired - otherwise check the six digits and try again.</p>'+
         '<p class="small">Room <b>'+esc(code)+'</b></p>'+
+        '<button class="go" id="joinother">Try another code</button> '+
         '<button class="ghost" id="joinreload">Reload the page</button></div>';
+      var jo=document.getElementById('joinother');
+      if(jo)jo.onclick=function(){ location.href=location.pathname.replace(/oqab-games\/live-play\.html$/,'join/'); };
       var r=document.getElementById('joinreload');
       if(r)r.onclick=function(){ try{localStorage.setItem(LS_CODE,code);localStorage.setItem(LS_NAME,name);}catch(e){} location.reload(); };
     });

@@ -392,8 +392,10 @@ td.num,th.num{text-align:right}
         return '<div class="card"><b>'+esc(q.title)+'</b><span class="small">'+q.n+' questions</span><div><button data-pick="'+i+'">Open a room</button></div></div>';
       }).join('')+'</div>';
     }
-    h+='<p class="small" style="margin-top:1rem">Relay: '+(liveDb()?'live database':'this device only (test mode)')+'</p>';
-    h+='<p class="small">Settings: '+state.limit+' seconds, '+state.points+' points'+(state.settingsNote?' — '+esc(state.settingsNote):' — the page defaults, because no frozen settings were supplied')+'</p>';
+    /* Teacher-facing wording only: the relay and the frozen-settings detail are
+       diagnostics, so they go to the console rather than onto a teacher screen. */
+    try{console.log('OQLIVE picker: relay='+(liveDb()?'live database':'this device only (test mode)')+'; settings='+state.limit+'s/'+state.points+'pts; note='+(state.settingsNote||'page defaults'))}catch(e){}
+    h+='<p class="small" style="margin-top:1rem">Each question: '+state.limit+' seconds, '+state.points+' points.</p>';
     var held=null;try{held=localStorage.getItem('oqlive.host')}catch(e){}
     if(held)h+='<div class="card" style="margin-top:1rem"><b>Room '+esc(held)+'</b><span class="small">A room from this laptop may still be open.</span><div><button id="resume">Resume room '+esc(held)+'</button></div></div>';
     h+='</div>';
@@ -436,7 +438,10 @@ td.num,th.num{text-align:right}
     app.innerHTML='<div class="panel" data-testid="second-room"><h1>You already have a session open</h1>'+
       '<p>Room <b>'+esc(ex.code)+'</b> is still live'+(n!=null?(' with '+n+' student'+(n===1?'':'s')+' in it'):'')+'.</p>'+
       '<p class="small">Nothing has been changed. Go back to that room, or end it and start a new one with this quiz.</p>'+
-      '<div class="bar" style="margin-top:.8rem">'+
+      /* Not class="bar": that is the progress bar rule (.bar is .7rem tall with
+         overflow hidden), so the two buttons were clipped to two coloured slivers
+         with no readable text. A plain row keeps the labels visible. */
+      '<div class="row" style="margin-top:.8rem;display:flex;gap:.6rem;flex-wrap:wrap">'+
       '<button class="go" id="backexisting" data-testid="back-to-room">Go back to room '+esc(ex.code)+'</button> '+
       '<button class="warn" id="endexisting" data-testid="end-and-new">End it and start a new one</button>'+
       '</div></div>';
@@ -892,14 +897,14 @@ td.num,th.num{text-align:right}
       }).join(''):'<span class="small">Nobody yet.</span>')+
       '</div>'+
       '<div style="margin-top:1rem"><button class="go" id="start" '+(names.length?'':'disabled')+'>Start the game</button> '+
-      '<button class="warn" id="lobbyclose" type="button">Close the room</button>'+
-      '<button class="ghost" id="cancel">Close room</button></div></div>';
+      '<button class="warn" id="lobbyclose" type="button">Close the room</button></div></div>';
     drawQR(playerUrl());
     /* No kick control is rendered, so nothing is wired for one. */
     document.getElementById('start').onclick=function(){startGame();};
     var lc=document.getElementById('lobbyclose');
     if(lc)lc.onclick=function(){closeRoom();};
-    document.getElementById('cancel').onclick=function(){closeRoom();};
+    /* one control ends the room; the duplicate Close room button that did the same
+       thing was removed so the screen says it once. */
   }
   /* Copy the two things a teacher actually needs to hand out. If the browser
      refuses the clipboard, the value is selected so a long press still copies. */
