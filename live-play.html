@@ -866,13 +866,22 @@ button:disabled{opacity:.5}
     ensureFresh(function(){
       /* The page is current, so a refusal is the room's answer: it has been
          closed or it is gone. Say that, and do not invite a retry loop. */
-      app.innerHTML='<div class="panel wait"><div class="big">This room is closed</div>'+
+      app.innerHTML='<div class="panel wait"><div class="big">Room not found</div>'+
         '<p>We could not find that room. If your teacher gave you this code a while ago, the room may have expired - otherwise check the six digits and try again.</p>'+
         '<p class="small">Room <b>'+esc(code)+'</b></p>'+
         '<button class="go" id="joinother">Try another code</button> '+
         '<button class="ghost" id="joinreload">Reload the page</button></div>';
       var jo=document.getElementById('joinother');
-      if(jo)jo.onclick=function(){ location.href=location.pathname.replace(/oqab-games\/live-play\.html$/,'join/'); };
+      if(jo)jo.onclick=function(){
+        /* The join page prefills its code field from oqlive.code, so the stored
+           code has to go or the student is handed the wrong code again - which is
+           the whole thing this button exists to prevent. The stored NAME stays:
+           the person retrying is the student who just typed it. A new student on a
+           shared tablet is a different problem (the name should not be prefilled
+           for them) and is not what this button is for. */
+        try{localStorage.removeItem(LS_CODE);}catch(e){}
+        location.href=location.pathname.replace(/oqab-games\/live-play\.html$/,'join/');
+      };
       var r=document.getElementById('joinreload');
       if(r)r.onclick=function(){ try{localStorage.setItem(LS_CODE,code);localStorage.setItem(LS_NAME,name);}catch(e){} location.reload(); };
     });
