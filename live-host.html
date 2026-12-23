@@ -325,9 +325,18 @@ td.num,th.num{text-align:right}
     }catch(e){}
     try{
       var s=JSON.parse(localStorage.getItem('oqg.quizsaves.v1')||'[]');
-      if(Array.isArray(s))s.forEach(function(r){ if(r&&r.quiz&&r.quiz.length&&r.title){ out.push({id:'save-'+r.id,title:r.title+' (student quiz)',n:r.quiz.length,qs:r.quiz.map(function(q){return {q:q.q,c:q.opts,a:q.a,p:15,w:q.why||'',n:''}})});} });
+      if(Array.isArray(s))s.forEach(function(r){ if(r&&r.quiz&&r.quiz.length&&r.title){ out.push({id:'save-'+r.id,src:String(r.id),title:r.title+' (student quiz)',n:r.quiz.length,qs:r.quiz.map(function(q){return {q:q.q,c:q.opts,a:q.a,p:15,w:q.why||'',n:''}})});} });
     }catch(e){}
-    if(!out.length&&catalog)out=catalog;
+    /* Never let the device list hide the catalog. A laptop that had ever saved
+       one student quiz used to show that quiz alone and drop every set, which is
+       how a teacher's own picker ended up with a single item. Append the catalog
+       and skip anything already listed, matched on the quiz id a local save
+       carries in src (falls back to the item's own id). */
+    if(catalog){
+      var seen={};
+      out.forEach(function(x){seen[String(x.src||x.id)]=1});
+      catalog.forEach(function(x){var k=String(x.id);if(!seen[k]){seen[k]=1;out.push(x)}});
+    }
     return out;
   }
   function loadCatalog(){
@@ -367,7 +376,9 @@ td.num,th.num{text-align:right}
     }
     state.phase='pick';
     var list=loadQuizzes();
-    if(!list.length&&!catalog&&!catalogAsked){
+    /* Load the catalog even when this device already has quizzes: otherwise a
+       laptop with one saved quiz never fetches the sets and shows that one item. */
+    if(!catalog&&!catalogAsked){
       app.innerHTML='<div class="panel"><h1>Host a live quiz</h1><p class="small">Loading the quiz sets ...</p></div>';
       loadCatalog().then(function(){screenPick();});
       return;
