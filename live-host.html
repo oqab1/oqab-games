@@ -452,14 +452,29 @@ td.num,th.num{text-align:right}
     };
   }
   function offerExistingRoom(quiz,ex){ offerChoice(ex,function(){ startRoom(quiz); }); }
+  /* A cold page load has real work to do - restore the account, mint a token,
+     check the room - and a single still line for forty seconds reads as a page
+     that has hung, so the teacher presses it again. This says which step it is
+     on and, when a step runs long, says it is still working and not to press
+     again. Nothing here makes the work faster; it makes the wait honest. */
+  function progress(line){
+    var el=document.getElementById('prog');
+    if(!el){app.innerHTML='<div class="panel"><h1>Opening a room</h1><p class="small" id="prog"></p></div>';el=document.getElementById('prog');}
+    if(el)el.textContent=line;
+  }
   function openRoom(quiz){
     state.quiz=quiz;state.answersKey=quiz.qs.map(function(q){return q.a});
-    app.innerHTML='<div class="panel"><h1>'+esc(quiz.title)+'</h1><p class="small">Opening a room ...</p></div>';
+    progress('Checking your account ...');
+    var t1=setTimeout(function(){progress('Still checking your account - this page is working. Do not press the button again.')},5000);
     oqAuth.ready.then(function(){
+      clearTimeout(t1);
       return hostAllowed().then(function(ok){
         if(!ok){refuseHost();return null}
+        progress('Signed in. Building the room ...');
+        var t2=setTimeout(function(){progress('Still building the room - a slow connection makes this take a few seconds. Do not press the button again.')},6000);
         return useSiteSession().then(function(){
           return liveRoomHere().then(function(ex){
+            clearTimeout(t2);
             if(ex){offerExistingRoom(quiz,ex);return}
             return startRoom(quiz);
           });
@@ -473,6 +488,19 @@ td.num,th.num{text-align:right}
      no admin flag and no anonymous session for hosting. Guests still join a
      room by code or link without an account. */
   function hostAllowed(){
+    /* A cold page load is still restoring the account when this first runs, and
+       asking too early told a signed-in teacher to sign in - twice, on a real
+       account, with a reload then working. So wait for the account layer to
+       settle before judging, and only refuse when it has settled and there is
+       still no session. */
+    var settled=Promise.resolve(null);
+    try{
+      var A0=window.OQAccount;
+      if(A0&&typeof A0.ready==='function')settled=Promise.resolve().then(function(){return A0.ready()}).catch(function(){return null});
+    }catch(e){}
+    return settled.then(function(){return hostAllowedNow()});
+  }
+  function hostAllowedNow(){
     /* The site's own registered session decides. It used to ask OQTeacher, which
        is the console's separate compat app and has no session on this page - so a
        signed-in account was told to sign in. Ask the account layer, then the quiz
