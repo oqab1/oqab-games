@@ -1495,7 +1495,30 @@ td.num,th.num{text-align:right}
       b.textContent='The quiz server is full, so some students are not connected ('+n+' in the room). Do not move to the next question yet.';
     }catch(e){}
   }
+  /* Closing a room cuts a class off, so it asks first, wherever it was pressed
+     from - the lobby, the final board or the paused screen. Cancelling puts the
+     teacher back on the screen they were on with the room untouched. */
   function closeRoom(){
+    var n=0;
+    try{n=Object.keys(getPath(state.room,'public/players')||{}).length}catch(e){}
+    app.innerHTML='<div class="panel"><h1>Close the room?</h1>'+
+      '<p>The room ends for everyone'+(n?(' - '+n+' student'+(n===1?' is':'s are')+' in it'):'')+'. Nothing is kept.</p>'+
+      '<div style="margin-top:1rem"><button class="warn" id="doclose">Close the room</button>'+
+      '<button class="ghost" id="keepopen">Keep it open</button></div></div>';
+    var d=document.getElementById('doclose');
+    if(d)d.onclick=function(){doCloseRoom()};
+    var k=document.getElementById('keepopen');
+    if(k)k.onclick=function(){backToRoom()};
+  }
+  function backToRoom(){
+    var m=getPath(state.room,'public/meta')||{};
+    if(state.phase==='lobby'||m.phase==='lobby'){screenLobby();return}
+    if(m.phase==='end'){state.phase='end';renderEndFromRoom();return}
+    if(m.phase==='reveal'){renderRevealFromRoom(m);return}
+    if(m.phase==='question'){screenQuestion(m);return}
+    screenPick();
+  }
+  function doCloseRoom(){
     clearInterval(state.tick);
     if(state.watchTimer){clearInterval(state.watchTimer);state.watchTimer=null}
     state.streamNote='';
