@@ -587,8 +587,7 @@ button:disabled{opacity:.5}
     return out;
   }
   function pwStyle(){
-    if(window.__oqPwCss)return;
-    window.__oqPwCss=1;
+    if(window.__oqPwCss||document.getElementById('oq-pw-css'))return;
     var s=document.createElement('style');s.id='oq-pw-css';
     s.textContent='.pwchip{margin:.5rem 0 .2rem;padding:.45rem .7rem;border-radius:.6rem;background:#eaf3ff;color:#12406b;font-weight:700;font-size:.95rem}'+
       '.pwchip.pp{background:#fff4d6;color:#6b4a00}'+
@@ -597,7 +596,8 @@ button:disabled{opacity:.5}
       '#pwcard b{display:block;font-size:1.6rem;letter-spacing:.02em}#pwcard span{display:block;margin-top:.35rem;font-size:.95rem;opacity:.92}'+
       '@keyframes oqglitch{0%{transform:translate(0,0) rotate(0)}20%{transform:translate(-6px,3px) rotate(-1.2deg)}40%{transform:translate(5px,-4px) rotate(1.4deg)}60%{transform:translate(-4px,-2px) rotate(-.8deg)}80%{transform:translate(4px,4px) rotate(1deg)}100%{transform:translate(0,0) rotate(0)}}'+
       '.oqglitching{animation:oqglitch .3s infinite}';
-    document.head.appendChild(s);
+    (document.head||document.documentElement).appendChild(s);
+    window.__oqPwCss=1;
   }
   function showAward(a){
     pwStyle();
@@ -612,6 +612,10 @@ button:disabled{opacity:.5}
   }
   function pwGlitchApply(){
     if(glitchUntil<=Date.now())return;
+    /* The style has to be here before the class means anything: the window
+       branch of pwTick applies the class without going through pwGlitch, and a
+       class with no rule is a scramble that never moves. */
+    pwStyle();
     var p=document.querySelector('.panel');
     if(p&&String(p.className).indexOf('oqglitching')<0)p.className=String(p.className)+' oqglitching';
   }
