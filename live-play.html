@@ -640,7 +640,9 @@ button:disabled{opacity:.5}
       pwLastGlitch=m.glitch.at;
       if(Date.now()-m.glitch.at<45000){glitchUntil=Date.now()+(m.glitch.ms||10000);pwGlitch();}
     }
-    if(glitchUntil>Date.now())pwGlitchApply();
+    /* A render replaces the panel, so the class has to go back on after the new
+       one is in the page, not before it. */
+    if(glitchUntil>Date.now())setTimeout(pwGlitchApply,0);
   }
   function screenQuestion(m,q){
     var h='<div class="panel">'+bar(counter(m))+
