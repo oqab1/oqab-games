@@ -493,7 +493,7 @@ button:disabled{opacity:.5}
     document.getElementById('go').onclick=function(){
       var v=(document.getElementById('c').value||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
       if(v.length!==6){document.getElementById('e').textContent='The code is six letters.';return}
-      code=v;localStorage.setItem(LS_CODE,code);join();
+      code=v;try{localStorage.setItem(LS_CODE,code)}catch(e){}join();
     };
   }
   function screenName(msg){
@@ -505,7 +505,7 @@ button:disabled{opacity:.5}
     document.getElementById('go').onclick=function(){
       var v=(document.getElementById('n').value||'').trim().slice(0,20);
       if(v.length<2){document.getElementById('e').textContent='Type at least two letters.';return}
-      name=v;localStorage.setItem(LS_NAME,name);join();
+      name=v;try{localStorage.setItem(LS_NAME,name)}catch(e){}join();
     };
   }
   /* The question is still the live one but its time is gone: say so, instead
