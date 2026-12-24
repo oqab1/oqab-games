@@ -453,6 +453,12 @@ td.num,th.num{text-align:right}
   }
   function offerExistingRoom(quiz,ex){ offerChoice(ex,function(){ startRoom(quiz); }); }
   function openRoom(quiz){
+    /* Every room starts from nothing. Play again opened a new room that still
+       carried the previous game's answer copy, so the first reveal of the new
+       room showed the old three correct each plus the new question. */
+    state.answersLocal={};state.revealCounts={};state.boardSkipped=0;state.boardSkippedQ=[];
+    state.lastBoard=null;state.lastCounts=null;state.lastCorrect=null;state.keyLocal={};
+    state.qIndex=-1;state.questionId=null;state.rev=0;state.pp=null;state.pw={};state.pwLoaded=false;
     state.quiz=quiz;state.answersKey=quiz.qs.map(function(q){return q.a});
     app.innerHTML='<div class="panel"><h1>'+esc(quiz.title)+'</h1><p class="small">Opening a room ...</p></div>';
     oqAuth.ready.then(function(){
@@ -789,7 +795,22 @@ td.num,th.num{text-align:right}
     if(!code)return;
     var list=loadQuizzes();
     state.code=code;state.resuming=true;state.phase='pick';
-    app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="small">Reading the room ...</p></div>';
+    app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="small">Reading the room ...</p>'+
+      '<div style="margin-top:1rem"><button class="ghost" id="leave">Back</button></div></div>';
+    /* A resume that never resolves left the teacher on this panel for ever, with
+       no Close button and no way back - the room could not be closed from it.
+       Whatever happens, this panel leaves after nine seconds. */
+    var leaveEl=document.getElementById('leave');
+    if(leaveEl)leaveEl.onclick=function(){state.resuming=false;state.phase='pick';try{localStorage.removeItem('oqlive.host')}catch(e){}screenPick();};
+    if(state.resumeTimer){clearTimeout(state.resumeTimer);state.resumeTimer=null}
+    state.resumeTimer=setTimeout(function(){
+      if(!state.resuming)return;
+      state.resuming=false;state.phase='pick';
+      app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="err">That room could not be read. Nothing was changed.</p>'+
+        '<div style="margin-top:1rem"><button class="go" id="back2">Back</button></div></div>';
+      var b2=document.getElementById('back2');
+      if(b2)b2.onclick=function(){try{localStorage.removeItem('oqlive.host')}catch(e){}screenPick();};
+    },9000);
     useSiteSession().then(function(){
       state.relay=makeRelay(code,onRoom);
       /* One explicit read as well as the stream: a resumed room must draw from
@@ -809,6 +830,7 @@ td.num,th.num{text-align:right}
         var m=(state.room&&getPath(state.room,'public/meta'))||null;
         if(m){
           clearInterval(wait);
+          if(state.resumeTimer){clearTimeout(state.resumeTimer);state.resumeTimer=null}
           var q=null;
           for(var i=0;i<list.length;i++){if(list[i].title===m.title){q=list[i];break}}
           if(q){state.quiz=q;state.answersKey=q.qs.map(function(x){return x.a});}
@@ -1222,6 +1244,10 @@ td.num,th.num{text-align:right}
       var keep={};
       Object.keys(snap).forEach(function(pid){var a=snap[pid];if(a)keep[pid]={c:(typeof a.c==='number'?a.c:undefined),optionId:a.optionId,at:(typeof a.at==='number'?a.at:(typeof a.ms==='number'?a.ms:0)),answeredAt:a.answeredAt};});
       if(Object.keys(keep).length)state.answersLocal[m.questionId]=keep;
+      /* How many answers this reveal showed. The end read is checked against
+         this: a snapshot that carries fewer is short, not empty. */
+      state.revealCounts=state.revealCounts||{};
+      state.revealCounts[m.questionId]=Object.keys(keep).length;
     }catch(e){}
     /* This page's quiz, when it has one. A cold page that resumed mid-question
        may not have loaded the catalog yet, so nothing here may assume it. */
@@ -1536,15 +1562,65 @@ td.num,th.num{text-align:right}
   }
   function endGame(){
     clearInterval(state.tick);
-    /* Same reason as the reveal: the board must be built from the room as it is
-       on the server, not from this page's memory of it. */
+    /* The board must be built from the room as it is on the server, and the last
+       question's answers may still be on their way when the hold ends. One read
+       taken then was short by the whole last question, so the final board came
+       out exactly the previous question's line. Read, check every question that
+       had a reveal against the answers actually present, and read again while
+       anything is short - the whole room first, then that question's own node. */
+    var tries=0;
+    var attempt=function(){
+      tries++;
+      var after=function(){
+        var short=shortQuestions();
+        if(!short.length){endGameNow();return}
+        if(tries>6){endGameNow();return}
+        var reads=short.map(readAnswersNode);
+        Promise.all(reads).then(function(){setTimeout(attempt,400)},function(){setTimeout(attempt,400)});
+      };
+      try{
+        if(state.relay&&state.relay.reload){
+          state.relay.reload().then(function(j){if(j&&typeof j==='object')state.room=j;after()},after);
+          return;
+        }
+      }catch(e){}
+      after();
+    };
+    attempt();
+  }
+  /* Questions whose reveal showed more answers than this page can now see: the
+     room snapshot is short and must be read again. */
+  function shortQuestions(){
+    var out=[];
     try{
-      if(state.relay&&state.relay.reload){
-        state.relay.reload().then(function(j){if(j&&typeof j==='object')state.room=j;endGameNow()},endGameNow);
-        return;
-      }
+      var rc=state.revealCounts||{};
+      var room=getPath(state.room,'answers')||{};
+      var loc=state.answersLocal||{};
+      Object.keys(rc).forEach(function(qid){
+        var seen={};
+        Object.keys(room[qid]||{}).forEach(function(p){seen[p]=1});
+        Object.keys(loc[qid]||{}).forEach(function(p){seen[p]=1});
+        if(Object.keys(seen).length<rc[qid])out.push(qid);
+      });
     }catch(e){}
-    endGameNow();
+    return out;
+  }
+  /* One question's answers, read on their own. A whole-room read can be a beat
+     behind; this is the smallest read that proves the last question landed. */
+  function readAnswersNode(qid){
+    try{
+      var t=oqAuth.token();
+      var u=String(liveDb()).replace(/\/+$/,'')+'/liveQuiz/'+state.code+'/answers/'+qid+'.json'+(t?('?auth='+encodeURIComponent(t)):'');
+      return fetch(u,{cache:'no-store'}).then(function(r){return r.ok?r.json().catch(function(){return null}):null}).then(function(j){
+        if(j&&typeof j==='object'){
+          var loc=state.answersLocal=state.answersLocal||{};
+          var tgt=loc[qid]=loc[qid]||{};
+          Object.keys(j).forEach(function(pid){var a=j[pid];if(a&&tgt[pid]==null)tgt[pid]=a;});
+          return true;
+        }
+        return false;
+      }).catch(function(){return false});
+    }catch(e){return Promise.resolve(false)}
   }
   function endGameNow(){
     clearInterval(state.tick);
@@ -1554,7 +1630,17 @@ td.num,th.num{text-align:right}
     save(LR.path.meta,Object.assign({},getPath(state.room,'public/meta')||{},{phase:'end',revision:state.rev}));
     state.phase='end';
     var skipNote=(state.boardSkipped>0)?('<p class="err" style="margin:.6rem 0 0">'+state.boardSkipped+' answer'+(state.boardSkipped===1?'':'s')+' could not be scored: no correct answer was found for '+esc(String((state.boardSkippedQ||[]).join(', ')))+'. The board below is short by that much.</p>'):'';
-    app.innerHTML='<div class="panel">'+bar('Finished · '+((state.quiz&&state.quiz.qs&&state.quiz.qs.length)||0)+' questions')+'<h1>Final board</h1>'+skipNote+boardTable(board,true)+
+    var diagNote='';
+    if(String(location.search||'').indexOf('diag')>=0){
+      try{
+        var roomA=getPath(state.room,'answers')||{};var locA=state.answersLocal||{};var rcA=state.revealCounts||{};
+        var parts=Object.keys(rcA).map(function(qid){
+          return qid.slice(0,10)+' reveal '+rcA[qid]+' room '+Object.keys(roomA[qid]||{}).length+' local '+Object.keys(locA[qid]||{}).length;
+        });
+        diagNote='<p class="small" style="margin:.4rem 0 0">diag: '+esc(parts.join(' | '))+' skipped '+state.boardSkipped+'</p>';
+      }catch(e){}
+    }
+    app.innerHTML='<div class="panel">'+bar('Finished · '+((state.quiz&&state.quiz.qs&&state.quiz.qs.length)||0)+' questions')+'<h1>Final board</h1>'+skipNote+diagNote+boardTable(board,true)+
       '<div style="margin-top:1rem"><button class="go" id="again">Play again (new room)</button>'+
       '<button class="ghost" id="export">Export results (CSV)</button>'+
       '<button class="warn" id="close">Close the room</button></div>'+
