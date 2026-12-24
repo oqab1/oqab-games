@@ -1175,6 +1175,23 @@ td.num,th.num{text-align:right}
   function reveal(){
     if(state.busy)return;state.busy=true;
     clearInterval(state.tick);
+    /* Ask the server for the room before counting. The stream is the fast path,
+       but a single missed event leaves this page counting a room that has
+       answers it never saw - the class sees "0 of 4 answered" and the board
+       comes out short. One read at the decisive moment costs a few hundred
+       milliseconds and makes the number the room's, not this page's memory of
+       it. */
+    var finish=function(){revealNow()};
+    try{
+      if(state.relay&&state.relay.reload){
+        state.relay.reload().then(function(j){if(j&&typeof j==='object'){state.room=j;try{onRoom(j)}catch(e){}}finish()},finish);
+        return;
+      }
+    }catch(e){}
+    finish();
+  }
+  function revealNow(){
+    clearInterval(state.tick);
     var m=getPath(state.room,'public/meta')||{};var q=m.q;
     /* A reveal belongs to one question only. If the room has moved on, drop it. */
     if(!q||!state.questionId||m.questionId!==state.questionId){state.busy=false;return}
@@ -1487,6 +1504,18 @@ td.num,th.num{text-align:right}
     document.body.appendChild(a);a.click();a.remove();
   }
   function endGame(){
+    clearInterval(state.tick);
+    /* Same reason as the reveal: the board must be built from the room as it is
+       on the server, not from this page's memory of it. */
+    try{
+      if(state.relay&&state.relay.reload){
+        state.relay.reload().then(function(j){if(j&&typeof j==='object')state.room=j;endGameNow()},endGameNow);
+        return;
+      }
+    }catch(e){}
+    endGameNow();
+  }
+  function endGameNow(){
     clearInterval(state.tick);
     var board=computeBoard();
     state.rev=(state.rev||0)+1;
