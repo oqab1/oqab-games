@@ -1035,6 +1035,10 @@ td.num,th.num{text-align:right}
     state.phase='question';
     var m=fresh||getPath(state.room,'public/meta')||{};var q=m.q;
     if(!q){return}
+    /* Whatever route drew this screen - a fresh question, a resume, a repaint -
+       this page is now on that question. The question's timer refuses to act on
+       any other id, and a resumed room that never set it froze on its question. */
+    if(m.questionId)state.questionId=m.questionId;
     var players=getPath(state.room,'public/players')||{};
     var answered=answeredCount(m.questionId);
     app.innerHTML='<div class="panel">'+bar(counter(m)+' · '+answered+' of '+Object.keys(players).length+' answered')+
