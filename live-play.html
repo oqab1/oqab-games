@@ -565,10 +565,87 @@ button:disabled{opacity:.5}
       '<p>'+esc(name)+'</p><p class="small">Waiting for the host to start. Keep this page open.</p>'+
       '<p class="small" style="margin-top:1rem">Room <b>'+esc(code)+'</b> <span class="dots">...</span></p></div>';
   }
+  /* ---- power-ups ----------------------------------------------------------
+     The host decides every effect; this page only shows what the room already
+     wrote. Nothing here writes to the room, and nothing appears before it is
+     earned: a card lands after the answer that earned it, and the chip on the
+     next question is the only marker before it acts. */
+  var pwLastAward=0, pwLastGlitch=0, glitchUntil=0;
+  function myPw(){
+    var m=room&&room.public&&room.public.meta;
+    if(!m||!m.pw||!pid)return null;
+    return m.pw[pid]||null;
+  }
+  function pwChips(m){
+    var r=myPw();var out='';
+    if(r&&r.use&&m&&r.use.qid===m.questionId){
+      if(r.use.id==='x2')out+='<div class="pwchip">2X - this question is worth double</div>';
+      if(r.use.id==='tf')out+='<div class="pwchip">Time Freeze - 10 extra seconds</div>';
+    }
+    if(m&&m.pp&&typeof m.pp.at==='number'&&(typeof m.pp.q!=='number'||m.qIndex<=m.pp.q+1))out+='<div class="pwchip pp">Power Play - your next correct answer is +50%</div>';
+    return out;
+  }
+  function pwStyle(){
+    if(window.__oqPwCss)return;
+    window.__oqPwCss=1;
+    var s=document.createElement('style');s.id='oq-pw-css';
+    s.textContent='.pwchip{margin:.5rem 0 .2rem;padding:.45rem .7rem;border-radius:.6rem;background:#eaf3ff;color:#12406b;font-weight:700;font-size:.95rem}'+
+      '.pwchip.pp{background:#fff4d6;color:#6b4a00}'+
+      '#pwcard{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:9999;pointer-events:none;'+
+      'background:#12233a;color:#fff;border-radius:1rem;padding:1.1rem 1.4rem;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35);max-width:78vw}'+
+      '#pwcard b{display:block;font-size:1.6rem;letter-spacing:.02em}#pwcard span{display:block;margin-top:.35rem;font-size:.95rem;opacity:.92}'+
+      '@keyframes oqglitch{0%{transform:translate(0,0) rotate(0)}20%{transform:translate(-6px,3px) rotate(-1.2deg)}40%{transform:translate(5px,-4px) rotate(1.4deg)}60%{transform:translate(-4px,-2px) rotate(-.8deg)}80%{transform:translate(4px,4px) rotate(1deg)}100%{transform:translate(0,0) rotate(0)}}'+
+      '.oqglitching{animation:oqglitch .3s infinite}';
+    document.head.appendChild(s);
+  }
+  function showAward(a){
+    pwStyle();
+    var t=(a.id==='x2')?'2X':(a.id==='tf')?'Time Freeze':String(a.id||'');
+    var sub=(a.id==='x2')?'Your next question is worth double.':(a.id==='tf')?'Your next question gets 10 more seconds.':'';
+    var d=document.getElementById('pwcard');
+    if(d&&d.parentNode)d.parentNode.removeChild(d);
+    d=document.createElement('div');d.id='pwcard';
+    d.innerHTML='<b>'+esc(t)+'</b><span>'+esc(sub)+'</span>';
+    document.body.appendChild(d);
+    setTimeout(function(){try{if(d.parentNode)d.parentNode.removeChild(d)}catch(e){}},4200);
+  }
+  function pwGlitchApply(){
+    if(glitchUntil<=Date.now())return;
+    var p=document.querySelector('.panel');
+    if(p&&String(p.className).indexOf('oqglitching')<0)p.className=String(p.className)+' oqglitching';
+  }
+  function pwGlitch(){
+    pwStyle();
+    if(glitchUntil<=Date.now())return;
+    /* Transform only, and no change to pointer events, to the options or to the
+       answer state: a tap already on its way still lands on the same button,
+       and the question is never re-rendered or eaten. */
+    setTimeout(pwGlitchApply,0);
+    clearTimeout(window.__oqgT);
+    window.__oqgT=setTimeout(function(){
+      glitchUntil=0;
+      Array.prototype.forEach.call(document.querySelectorAll('.oqglitching'),function(e){e.className=String(e.className).replace(/\s*oqglitching/,'')});
+    },Math.max(0,glitchUntil-Date.now()));
+  }
+  function pwTick(m){
+    if(!m)return;
+    var r=(m.pw&&pid)?(m.pw[pid]||null):null;
+    if(r&&r.award&&r.award.at&&r.award.at!==pwLastAward){
+      pwLastAward=r.award.at;
+      /* Only the award that just happened: a phone that reopens must not replay
+         an old card. */
+      if(Date.now()-r.award.at<25000)showAward(r.award);
+    }
+    if(m.glitch&&m.glitch.at&&m.glitch.at!==pwLastGlitch){
+      pwLastGlitch=m.glitch.at;
+      if(Date.now()-m.glitch.at<45000){glitchUntil=Date.now()+(m.glitch.ms||10000);pwGlitch();}
+    }
+    if(glitchUntil>Date.now())pwGlitchApply();
+  }
   function screenQuestion(m,q){
     var h='<div class="panel">'+bar(counter(m))+
       '<h1 style="font-size:1.3rem">'+esc(q.text)+'</h1>'+
-      '<div class="bar"><div id="pb"></div></div>';
+      '<div class="bar"><div id="pb"></div></div>'+pwChips(m);
     q.options.forEach(function(o,i){
       h+='<button class="opt" data-i="'+i+'"><i style="background:'+['#f5513e','#1a8fd6','#2fb36a','#f2a900'][i]+'">'+'ABCD'[i]+'</i><span>'+esc(o)+'</span></button>';
     });
@@ -650,9 +727,14 @@ button:disabled{opacity:.5}
     var ci=answerIndex(m,mine);
     if(ci<0||ci!==m.correct)return 0;
     var P=m.points||15,T=(m.limit||20)*1000;
-    if(!m.bonus)return P;
-    var t=Math.min(Math.max(0,answerMs(mine)),T);
-    return P+Math.round(0.5*P*(1-t/T));
+    var gain=P;
+    if(m.bonus){var t=Math.min(Math.max(0,answerMs(mine)),T);gain=P+Math.round(0.5*P*(1-t/T));}
+    /* The board is the authority; this is only the number on this student's own
+       screen, so it has to apply the same power-ups or the two disagree. */
+    var r=myPw();
+    if(r&&r.use&&r.use.qid===m.questionId&&r.use.id==='x2')gain*=2;
+    if(m.pp&&typeof m.pp.at==='number'){var w=(mine&&typeof mine.answeredAt==='number')?mine.answeredAt:0;if(w>=m.pp.at)gain=Math.round(gain*1.5);}
+    return gain;
   }
   function myRow(){
     var b=getPath(room,'public/board');
@@ -1091,6 +1173,7 @@ var have=getPath(room||{},'answers/'+m.questionId+'/'+pid);if(have){render();ret
   function render(){
     clearInterval(tick);
     var m=room&&room.public&&room.public.meta;
+    try{pwTick(m)}catch(e){}
     showInviteMismatch(room);
     /* The room record itself is gone (the teacher closed it and the node was
        removed). Two reads in a row with no meta is a closed room, not a blip. */
