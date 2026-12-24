@@ -388,9 +388,19 @@ button:disabled{opacity:.5}
     function close(){
       dead=true;
       Object.keys(subs).forEach(function(p){unsub(p)});
-      subs={};live=[];
+      subs={};
     }
-    return {mode:'rtdb',get:function(){return state},base:base,setPaths:setPaths,setQuestion:setQuestion,close:close,
+    /* Come back from a hidden tab. `dead` is the page's flag, not this relay's,
+       so one close() used to stop every stream this page would ever open: a
+       phone that was locked, or a tab put away and brought back, never heard the
+       room again and sat on the lobby while the host ran the game. Clearing the
+       flag and re-streaming the paths already asked for is what makes the page
+       live again; `live` is kept on close for exactly this. */
+    function reopen(){
+      dead=false;authFails=0;
+      live.forEach(function(p){if(!subs[p])stream(p)});
+    }
+    return {mode:'rtdb',get:function(){return state},base:base,setPaths:setPaths,setQuestion:setQuestion,close:close,reopen:reopen,
       /* Read one node on its own. A small node is what a rejoin needs when the
          whole-room read comes back empty. */
       node:function(path){
@@ -944,7 +954,21 @@ var have=getPath(room||{},'answers/'+m.questionId+'/'+pid);if(have){render();ret
     watchTimer=setInterval(function(){
       if(!joined){return}
       metaNow().then(function(mm){
-        if(mm){watchMisses=0;return}
+        if(mm){
+          watchMisses=0;
+          /* The room being there is not the same as this page being up to date.
+             A stream can die without saying so - a locked phone, a network that
+             dropped, a proxy that closed the socket - and this read is the only
+             thing still asking. If the phase or the question has moved, move
+             with it and try to get the streams back. */
+          var cur=getPath(room,'public/meta')||{};
+          if(mm.phase!==cur.phase||mm.qIndex!==cur.qIndex||mm.questionId!==cur.questionId){
+            setPath(room||(room={}),'public/meta',mm);
+            try{if(relay&&relay.reopen)relay.reopen()}catch(e){}
+            render();
+          }
+          return;
+        }
         watchMisses++;
         if(watchMisses>=2){try{clearInterval(watchTimer)}catch(e){}watchTimer=null;screenFinished();}
       },function(){});
@@ -966,8 +990,24 @@ var have=getPath(room||{},'answers/'+m.questionId+'/'+pid);if(have){render();ret
     render();
   }
   window.addEventListener('pagehide',function(){try{if(relay&&relay.close)relay.close()}catch(e){}});
+  /* Coming back must reopen, not just redraw. Closing on hide is right - a
+     hidden tab must not hold a stream - but the flag that stops new streams is
+     the page's, so without this a student who switched apps came back to a page
+     that could never hear the room again. Read once as well, so the screen is
+     right even if the first stream event is slow. */
   document.addEventListener('visibilitychange',function(){
-    if(document.visibilityState==='visible'&&joined)render();
+    if(document.visibilityState!=='visible'||!joined)return;
+    try{if(relay&&relay.reopen)relay.reopen()}catch(e){}
+    render();
+    try{if(relay&&relay.snapshot)relay.snapshot().then(function(){render()},function(){});}catch(e){}
+  });
+  /* A tab restored from the back/forward cache fires this and no
+     visibilitychange: on iOS it is the only signal the page gets. */
+  window.addEventListener('pageshow',function(e){
+    if(!e||!e.persisted||!joined)return;
+    try{if(relay&&relay.reopen)relay.reopen()}catch(e){}
+    try{if(relay&&relay.snapshot)relay.snapshot().then(function(){render()},function(){});}catch(e){}
+    render();
   });
   /* A quiet heartbeat, so the host can tell a student who is still here from
      one who has dropped. It writes only the presence field, and it is the one
