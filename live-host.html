@@ -180,9 +180,9 @@ td.num,th.num{text-align:right}
   })();
 
   var app=document.getElementById('app');
-  var P_DEFAULT=15, LIMIT_DEFAULT=20, BONUS_CAP_RATIO=0.9;
+  var P_DEFAULT=15, LIMIT_DEFAULT=20, BONUS_CAP_RATIO=0.9, HOLD_DEFAULT=5;
   var ALPHA='BCDFGHJKLMNPQRSTVWXYZ';
-  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:''};
+  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null};
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function setPath(o,p,v){var k=p.split('/').filter(Boolean),t=o;for(var i=0;i<k.length-1;i++){t[k[i]]=t[k[i]]||{};t=t[k[i]]}t[k[k.length-1]]=v}
@@ -762,7 +762,7 @@ td.num,th.num{text-align:right}
           state.rev=m.revision||0;state.runId=m.runId||null;state.resuming=false;
           if(m.phase==='lobby'){state.phase='lobby';screenLobby();}
           else if(m.phase==='question'){state.phase='question';screenQuestion(m);}
-          else if(m.phase==='reveal'){renderRevealFromRoom(m);}
+          else if(m.phase==='reveal'){renderRevealFromRoom(m);startHold();}
           else if(m.phase==='end'){renderEndFromRoom();}
           else {state.phase='lobby';screenLobby();}
           /* A resumed room used to draw once and never attach: no stream, and
@@ -1006,7 +1006,7 @@ td.num,th.num{text-align:right}
       /* The speed bonus is a room setting, published with the question so the
          player page scores exactly the way the board does. */
       bonus:state.bonus?1:0,
-      limit:state.limit,points:state.points,correct:null,why:null};
+      limit:state.limit,points:state.points,correct:null,why:null,hold:state.hold};
     save(LR.path.meta,meta);
     /* The key - the correct option and the explanation - lives in its own
        host-only node. The room can read neither until the reveal writes them,
@@ -1064,13 +1064,19 @@ td.num,th.num{text-align:right}
      the limit, which the rules already use as the answer window. */
   function togglePause(){
     var m=Object.assign({},getPath(state.room,'public/meta')||{});
-    if(!m.q||m.phase!=='question')return;
+    if(!m.q)return;
+    if(m.phase!=='question'&&m.phase!=='reveal')return;
     state.rev=(state.rev||0)+1;
     if(m.pausedAt){
       var pausedMs=Math.max(0,Date.now()-(state.clockOffset||0)-m.pausedAt);
-      var opened=(typeof m.openedAt==='number')?m.openedAt:m.qStart;
-      m.openedAt=opened+pausedMs;
-      m.qStart=opened+pausedMs;
+      if(m.phase==='reveal'){
+        /* The hold resumes with the time it had left, not from the top. */
+        if(typeof m.revealAt==='number')m.revealAt=m.revealAt+pausedMs;
+      }else{
+        var opened=(typeof m.openedAt==='number')?m.openedAt:m.qStart;
+        m.openedAt=opened+pausedMs;
+        m.qStart=opened+pausedMs;
+      }
       m.pausedAt=null;
       m.pausedMs=pausedMs;
     }else{
@@ -1078,7 +1084,8 @@ td.num,th.num{text-align:right}
     }
     m.revision=state.rev;
     save(LR.path.meta,m);
-    screenQuestion(m);
+    if(m.phase==='reveal'){screenReveal((state.lastCorrect!=null?state.lastCorrect:(typeof m.correct==='number'?m.correct:0)),state.lastCounts||m.counts||[0,0,0,0],state.lastBoard||getPath(state.room,'public/board')||[]);startHold();}
+    else{screenQuestion(m);}
   }
   function addTenSeconds(){
     var m=Object.assign({},getPath(state.room,'public/meta')||{});
@@ -1106,7 +1113,11 @@ td.num,th.num{text-align:right}
     /* Phase, answer and explanation go in one write, tagged with the question id. */
     state.rev=(state.rev||0)+1;
     var answered=answeredCount(m.questionId);
-    var meta=Object.assign({},m,{phase:'reveal',correct:correct,why:(state.quiz.qs[qi]||{}).w||'',revision:state.rev,counts:counts,answeredCount:answered,playerCount:Object.keys(players).length});
+    /* revealAt is the instant the answer went up. Every screen measures the hold
+       from it, so a slow phone and this laptop agree and nothing depends on a
+       timer that a background tab may have throttled. */
+    var meta=Object.assign({},m,{phase:'reveal',correct:correct,why:(state.quiz.qs[qi]||{}).w||'',revision:state.rev,counts:counts,answeredCount:answered,playerCount:Object.keys(players).length,revealAt:Date.now()-(state.clockOffset||0)});
+    state.lastBoard=board;state.lastCounts=counts;state.lastCorrect=correct;
     save(LR.path.meta,meta);
     save(LR.path.board,publicBoard(board));
     /* The reveal record, keyed to the question it belongs to: a reveal for any
@@ -1115,6 +1126,27 @@ td.num,th.num{text-align:right}
     save(LR.path.reveal(m.questionId),LR.reveal(correct,(state.quiz.qs[qi]||{}).w||''));
     state.busy=false;
     screenReveal(correct,counts,board);
+    startHold();
+  }
+  /* The room advances itself. After a question's window closes the answer is up
+     for the hold, then the next question goes up with no click from anyone. The
+     hold is measured against the server-anchored revealAt, never against a
+     timer's own idea of how long it has been running, so a throttled tab or a
+     laptop that slept does not advance late or twice. Pause stops it. */
+  function startHold(){
+    if(state.holdTick)clearInterval(state.holdTick);
+    state.holdTick=setInterval(function(){
+      if(state.busy)return;
+      var m=getPath(state.room,'public/meta')||{};
+      if(!m||m.phase!=='reveal'){clearInterval(state.holdTick);state.holdTick=null;return}
+      if(m.pausedAt)return;
+      if(typeof m.revealAt!=='number')return;
+      var hold=(typeof m.hold==='number')?m.hold:state.hold;
+      if((Date.now()-(state.clockOffset||0))-m.revealAt>=hold){
+        clearInterval(state.holdTick);state.holdTick=null;
+        nextQuestion();
+      }
+    },250);
   }
   function screenReveal(correct,counts,board){
     state.phase='reveal';
@@ -1126,9 +1158,12 @@ td.num,th.num{text-align:right}
       }).join('')+'</div>'+
       (m.why?'<p class="small" style="margin-top:.7rem"><b>Why it is right:</b> '+esc(m.why)+'</p>':'')+
       '<h2>Top five</h2>'+boardTable(board.slice(0,5),true)+
-      '<div style="margin-top:1rem"><button class="go" id="next">'+(state.qIndex>=state.quiz.qs.length-1?'Show the final board':'Next question')+'</button>'+
+      '<p class="small" style="margin-top:.6rem">The quiz moves on by itself. Pause if you want to stop and explain.</p>'+
+      '<div style="margin-top:.6rem"><button class="go" id="next">'+(state.qIndex>=state.quiz.qs.length-1?'Show the final board':'Skip ahead')+'</button>'+
+      '<button class="ghost" id="pause">'+((getPath(state.room,'public/meta')||{}).pausedAt?'Resume':'Pause')+'</button>'+
       '<button class="warn" id="end">End the game</button></div></div>';
     arm(document.getElementById('next'),nextQuestion);
+    arm(document.getElementById('pause'),togglePause);
     arm(document.getElementById('end'),endGame);
   }
   /* A click aimed at the screen that was just replaced must not fire the button
