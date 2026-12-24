@@ -570,7 +570,7 @@ button:disabled{opacity:.5}
      wrote. Nothing here writes to the room, and nothing appears before it is
      earned: a card lands after the answer that earned it, and the chip on the
      next question is the only marker before it acts. */
-  var pwLastAward=0, pwLastGlitch=0, glitchUntil=0;
+  var pwLastAward=0, pwLastGlitch=0, glitchUntil=0, pwHide=null, pwFetchedQid=null;
   function myPw(){
     var m=room&&room.public&&room.public.meta;
     if(!m||!m.pw||!pid)return null;
@@ -582,6 +582,7 @@ button:disabled{opacity:.5}
     if(u){
       if(u.id==='x2')out+='<div class="pwchip">2X - this question is worth double</div>';
       if(u.id==='tf')out+='<div class="pwchip">Time Freeze - 10 extra seconds</div>';
+      if(u.id==='fifty')out+='<div class="pwchip">50-50 - two wrong answers are gone</div>';
     }
     if(m&&m.pp&&typeof m.pp.at==='number'&&(typeof m.pp.q!=='number'||m.qIndex<=m.pp.q+1))out+='<div class="pwchip pp">Power Play - your next correct answer is +50%</div>';
     return out;
@@ -632,6 +633,36 @@ button:disabled{opacity:.5}
       Array.prototype.forEach.call(document.querySelectorAll('.oqglitching'),function(e){e.className=String(e.className).replace(/\s*oqglitching/,'')});
     },Math.max(0,glitchUntil-Date.now()));
   }
+  /* The two options this student may not pick, from the node only that student
+     can read. Fetched once per question; the room never carries them. */
+  function pwApplyHide(m){
+    if(!pwHide||!pwHide.length||!m||!m.q)return;
+    var ids=(m.q&&m.q.optionIds)||null;
+    var idx=[];
+    pwHide.forEach(function(id){
+      var i=ids?ids.indexOf(id):'ABCD'.indexOf(String(id));
+      if(i>=0)idx.push(i);
+    });
+    if(!idx.length)return;
+    var btns=document.querySelectorAll('.opt');
+    idx.forEach(function(i){
+      var b=btns[i];
+      if(b){b.disabled=true;b.classList.add('gone');b.style.opacity='.3';b.style.textDecoration='line-through'}
+    });
+  }
+  function pwFetchHide(m){
+    if(!m||!m.questionId||!relay||!relay.node||pwFetchedQid===m.questionId)return;
+    pwFetchedQid=m.questionId;
+    pwHide=null;
+    try{
+      relay.node('pw/'+pid).then(function(r){
+        if(r&&r.ok&&r.value&&r.value.qid===m.questionId&&r.value.hide){
+          pwHide=String(r.value.hide).split(',');
+          render();
+        }
+      },function(){});
+    }catch(e){}
+  }
   function pwTick(m){
     if(!m)return;
     var r=(m.pw&&pid)?(m.pw[pid]||null):null;
@@ -675,6 +706,7 @@ button:disabled{opacity:.5}
     Array.prototype.forEach.call(document.querySelectorAll('.opt'),function(b){
       b.onclick=function(){answer(parseInt(b.getAttribute('data-i'),10));};
     });
+    pwApplyHide(m);
     startTimer(m);
   }
   /* Every tick comes from one deadline: the question's own start time plus its
@@ -1191,6 +1223,7 @@ var have=getPath(room||{},'answers/'+m.questionId+'/'+pid);if(have){render();ret
     clearInterval(tick);
     var m=room&&room.public&&room.public.meta;
     try{pwTick(m)}catch(e){}
+    try{pwFetchHide(m)}catch(e){}
     showInviteMismatch(room);
     /* The room record itself is gone (the teacher closed it and the node was
        removed). Two reads in a row with no meta is a closed room, not a blip. */
