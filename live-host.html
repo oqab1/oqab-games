@@ -182,7 +182,7 @@ td.num,th.num{text-align:right}
   var app=document.getElementById('app');
   var P_DEFAULT=15, LIMIT_DEFAULT=20, BONUS_CAP_RATIO=0.9, HOLD_DEFAULT=5;
   var ALPHA='BCDFGHJKLMNPQRSTVWXYZ';
-  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null,pw:{},pp:null,glitch:null,pwLoaded:false,keyLocal:{},confirming:false};
+  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null,pw:{},pp:null,glitch:null,pwLoaded:false,keyLocal:{},confirming:false,answersLocal:{}};
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function setPath(o,p,v){var k=p.split('/').filter(Boolean),t=o;for(var i=0;i<k.length-1;i++){t[k[i]]=t[k[i]]||{};t=t[k[i]]}t[k[k.length-1]]=v}
@@ -453,6 +453,12 @@ td.num,th.num{text-align:right}
   }
   function offerExistingRoom(quiz,ex){ offerChoice(ex,function(){ startRoom(quiz); }); }
   function openRoom(quiz){
+    /* Every room starts from nothing. Play again opened a new room that still
+       carried the previous game's answer copy, so the first reveal of the new
+       room showed the old three correct each plus the new question. */
+    state.answersLocal={};state.revealCounts={};state.boardSkipped=0;state.boardSkippedQ=[];
+    state.lastBoard=null;state.lastCounts=null;state.lastCorrect=null;state.keyLocal={};
+    state.qIndex=-1;state.questionId=null;state.rev=0;state.pp=null;state.pw={};state.pwLoaded=false;
     state.quiz=quiz;state.answersKey=quiz.qs.map(function(q){return q.a});
     app.innerHTML='<div class="panel"><h1>'+esc(quiz.title)+'</h1><p class="small">Opening a room ...</p></div>';
     oqAuth.ready.then(function(){
@@ -789,7 +795,22 @@ td.num,th.num{text-align:right}
     if(!code)return;
     var list=loadQuizzes();
     state.code=code;state.resuming=true;state.phase='pick';
-    app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="small">Reading the room ...</p></div>';
+    app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="small">Reading the room ...</p>'+
+      '<div style="margin-top:1rem"><button class="ghost" id="leave">Back</button></div></div>';
+    /* A resume that never resolves left the teacher on this panel for ever, with
+       no Close button and no way back - the room could not be closed from it.
+       Whatever happens, this panel leaves after nine seconds. */
+    var leaveEl=document.getElementById('leave');
+    if(leaveEl)leaveEl.onclick=function(){state.resuming=false;state.phase='pick';try{localStorage.removeItem('oqlive.host')}catch(e){}screenPick();};
+    if(state.resumeTimer){clearTimeout(state.resumeTimer);state.resumeTimer=null}
+    state.resumeTimer=setTimeout(function(){
+      if(!state.resuming)return;
+      state.resuming=false;state.phase='pick';
+      app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="err">That room could not be read. Nothing was changed.</p>'+
+        '<div style="margin-top:1rem"><button class="go" id="back2">Back</button></div></div>';
+      var b2=document.getElementById('back2');
+      if(b2)b2.onclick=function(){try{localStorage.removeItem('oqlive.host')}catch(e){}screenPick();};
+    },9000);
     useSiteSession().then(function(){
       state.relay=makeRelay(code,onRoom);
       /* One explicit read as well as the stream: a resumed room must draw from
@@ -809,6 +830,7 @@ td.num,th.num{text-align:right}
         var m=(state.room&&getPath(state.room,'public/meta'))||null;
         if(m){
           clearInterval(wait);
+          if(state.resumeTimer){clearTimeout(state.resumeTimer);state.resumeTimer=null}
           var q=null;
           for(var i=0;i<list.length;i++){if(list[i].title===m.title){q=list[i];break}}
           if(q){state.quiz=q;state.answersKey=q.qs.map(function(x){return x.a});}
@@ -918,7 +940,7 @@ td.num,th.num{text-align:right}
   }
   /* The fixed student entry point: /join, with the code filled in. One address
      to say out loud, and it hands straight into the player page. */
-  function joinUrl(){return location.origin+location.pathname.replace(/oqab-games\/live-host\.html$/,'join/')+'?code='+state.code}
+  function joinUrl(){return location.origin+location.pathname.replace(/(oqab-games\/)(preview\/)?live-host\.html$/,'join/')+'?code='+state.code}
   function playerUrl(){return joinUrl()}
   /* Two students can type the same name. The first to join keeps it, the
      next one becomes "Sara 2" and so on, in join order, so the board never
@@ -1043,7 +1065,7 @@ td.num,th.num{text-align:right}
   }
   function nextQuestion(){
     state.qIndex++;
-    if(state.qIndex>=state.quiz.qs.length){endGame();return}
+    if(state.qIndex>=state.quiz.qs.length){state.qIndex=state.quiz.qs.length-1;endGame();return}
     var q=state.quiz.qs[state.qIndex];
     /* Every question gets its own id, so
        an answer or a reveal can never be read against a different question. */
@@ -1103,7 +1125,7 @@ td.num,th.num{text-align:right}
     if(m.questionId)state.questionId=m.questionId;
     var players=getPath(state.room,'public/players')||{};
     var answered=answeredCount(m.questionId);
-    app.innerHTML='<div class="panel">'+bar(counter(m)+' · '+answered+' of '+Object.keys(players).length+' answered')+
+    app.innerHTML='<div class="panel">'+bar(counter(m))+
       '<div class="q">'+esc(q.text)+'</div><div class="bar"><div id="pb"></div></div>'+
       '<div class="opts">'+q.options.map(function(o,i){return '<div class="opt"><i style="background:'+['#f5513e','#1a8fd6','#2fb36a','#f2a900'][i]+'">'+'ABCD'[i]+'</i><span>'+esc(o)+'</span></div>';}).join('')+'</div>'+
       '<div style="margin-top:1rem"><button class="go" id="reveal">Show the answer now</button>'+
@@ -1125,7 +1147,24 @@ td.num,th.num{text-align:right}
       var pb=document.getElementById('pb');if(pb)pb.style.width=Math.max(0,Math.min(100,left/T*100))+'%';
       var players=getPath(state.room,'public/players')||{};var n=Object.keys(players).length;
       var a=answeredCount(m.questionId);
-      var head=document.querySelector('.panel .small');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total+' · '+a+' of '+n+' answered';
+      /* The answered count is gone on purpose. This page's copy of the room can
+         lag a question behind, and a number on screen that says "0 of 2" while
+         both students have answered is worse than no number at all. The question
+         number and the roster stay; the counts that matter are on the reveal,
+         which reads the room from the server. */
+      var head=document.querySelector('.panel .small');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total;
+      /* The stream can miss an answer event and then never correct itself, which
+         left this line reading "0 of 2 answered" for a whole question while both
+         students had answered. While a question is open, take the room from the
+         server every three seconds so the number on screen is the room's. */
+      if(!state.refreshing&&Date.now()-(state.lastRefresh||0)>3000){
+        state.refreshing=true;state.lastRefresh=Date.now();
+        try{
+          if(state.relay&&state.relay.reload){
+            state.relay.reload().then(function(j){if(j&&typeof j==='object')state.room=j;state.refreshing=false},function(){state.refreshing=false});
+          }else{state.refreshing=false}
+        }catch(e){state.refreshing=false}
+      }
       /* Never act on a question whose own data has not landed yet: a stale
          copy carries the previous question's start time and would fire at once. */
       if(!m.questionId||m.questionId!==state.questionId)return;
@@ -1175,10 +1214,41 @@ td.num,th.num{text-align:right}
   function reveal(){
     if(state.busy)return;state.busy=true;
     clearInterval(state.tick);
+    /* Ask the server for the room before counting. The stream is the fast path,
+       but a single missed event leaves this page counting a room that has
+       answers it never saw - the class sees "0 of 4 answered" and the board
+       comes out short. One read at the decisive moment costs a few hundred
+       milliseconds and makes the number the room's, not this page's memory of
+       it. */
+    var finish=function(){revealNow()};
+    try{
+      if(state.relay&&state.relay.reload){
+        state.relay.reload().then(function(j){if(j&&typeof j==='object'){state.room=j;try{onRoom(j)}catch(e){}}finish()},finish);
+        return;
+      }
+    }catch(e){}
+    finish();
+  }
+  function revealNow(){
+    clearInterval(state.tick);
     var m=getPath(state.room,'public/meta')||{};var q=m.q;
     /* A reveal belongs to one question only. If the room has moved on, drop it. */
     if(!q||!state.questionId||m.questionId!==state.questionId){state.busy=false;return}
     var qi=state.qIndex;
+    /* Keep this question's answers on this page. The board reads them back at the
+       end, so it cannot lose a question because the room snapshot had not caught
+       up when the last one closed. */
+    try{
+      var snap=answersFor(m.questionId)||{};
+      state.answersLocal=state.answersLocal||{};
+      var keep={};
+      Object.keys(snap).forEach(function(pid){var a=snap[pid];if(a)keep[pid]={c:(typeof a.c==='number'?a.c:undefined),optionId:a.optionId,at:(typeof a.at==='number'?a.at:(typeof a.ms==='number'?a.ms:0)),answeredAt:a.answeredAt};});
+      if(Object.keys(keep).length)state.answersLocal[m.questionId]=keep;
+      /* How many answers this reveal showed. The end read is checked against
+         this: a snapshot that carries fewer is short, not empty. */
+      state.revealCounts=state.revealCounts||{};
+      state.revealCounts[m.questionId]=Object.keys(keep).length;
+    }catch(e){}
     /* This page's quiz, when it has one. A cold page that resumed mid-question
        may not have loaded the catalog yet, so nothing here may assume it. */
     var qq=((state.quiz&&state.quiz.qs&&state.quiz.qs[qi])||{});
@@ -1270,6 +1340,16 @@ td.num,th.num{text-align:right}
     if(!qid)return null;
     var local=(state.keyLocal||{})[qid];
     if(typeof local==='number')return local;
+    /* The host is running this quiz, so the answer to any question it opened is
+       in memory. Without this a question whose key node had not arrived was
+       skipped whole - the board then showed the previous question's totals and
+       average, which is how the last question kept vanishing. */
+    var idx=-1;
+    var mm=/^q(\d+)-/.exec(String(qid));
+    if(mm){var n=parseInt(mm[1],10);if(n>0)idx=n-1}
+    if(idx<0){var qs0=(state.quiz&&state.quiz.qs)||[];for(var i0=0;i0<qs0.length;i0++){if(qs0[i0]&&qs0[i0].id===qid){idx=i0;break}}}
+    var qq=(idx>=0&&state.quiz&&state.quiz.qs)?state.quiz.qs[idx]:null;
+    if(qq&&typeof qq.a==='number')return qq.a;
     var k=getPath(state.room,'key')||{};
     if(k[qid]&&typeof k[qid].correct==='number')return k[qid].correct;
     return null;
@@ -1278,9 +1358,14 @@ td.num,th.num{text-align:right}
     if(!a)return -1;
     if(typeof a.c==='number')return a.c;
     if(typeof a.optionId!=='string')return -1;
-    var q=(state.quiz&&state.quiz.qs&&state.quiz.qs[qi])||null;
+    var qs=(state.quiz&&state.quiz.qs)||[];
+    var q=qs[qi]||null;
     var ids=(q&&q.optionIds)||null;
     if(ids){var k=ids.indexOf(a.optionId);if(k>=0)return k}
+    /* The index this page resolved may not be the question the answer belongs
+       to - at the end of the quiz it used to point past the last question - so
+       look for the option id in every question before giving up on it. */
+    for(var i=0;i<qs.length;i++){var ids2=qs[i]&&qs[i].optionIds;if(ids2){var k2=ids2.indexOf(a.optionId);if(k2>=0)return k2}}
     return 'ABCD'.indexOf(a.optionId);
   }
   function arm(el,fn){if(!el)return;var t0=Date.now();el.onclick=function(ev){if(Date.now()-t0<300)return;fn(ev)}}
@@ -1398,7 +1483,8 @@ td.num,th.num{text-align:right}
      - against the wrong ids. */
   function qiForQid(qid){
     if(!qid)return 0;
-    if(state.questionId&&qid===state.questionId&&typeof state.qIndex==='number'&&state.qIndex>=0)return state.qIndex;
+    var _n=((state.quiz&&state.quiz.qs)||[]).length;
+    if(state.questionId&&qid===state.questionId&&typeof state.qIndex==='number'&&state.qIndex>=0&&state.qIndex<_n)return state.qIndex;
     var m=/^q(\d+)-/.exec(String(qid));
     if(m){var n=parseInt(m[1],10);if(n>0)return n-1}
     var qs=(state.quiz&&state.quiz.qs)||[];
@@ -1414,7 +1500,20 @@ td.num,th.num{text-align:right}
     /* Answers are keyed by question id, so the board walks the answer node and
        asks the host-only key node which option was right. Nothing here depends
        on the question still being on screen. */
-    var allAnswers=getPath(state.room,'answers')||{};
+    /* The room snapshot can be a beat behind when the last question ends, and
+       a board built from it then loses that question entirely - the number on
+       the board was lower than the reveal it followed. Keep a copy of every
+       answer this page has seen at its reveal and merge it in here, so the
+       board always covers every question the room actually played. */
+    var skipped=0,skippedQ={};
+    var allAnswers=(function(){
+      var room=getPath(state.room,'answers')||{};
+      var out={},k,q,pid,a;
+      for(k in room){out[k]={};for(pid in room[k])out[k][pid]=room[k][pid];}
+      var loc=state.answersLocal||{};
+      for(k in loc){if(!out[k])out[k]={};for(pid in loc[k]){a=loc[k][pid];if(a&&(typeof a.at==='number'||typeof a.c==='number'||typeof a.optionId==='string'))out[k][pid]=a;}}
+      return out;
+    })();
     var ppDone={};
     var rows=Object.keys(players).map(function(pid){
       var p=players[pid]||{};var correct=0,bonus=0,tsum=0;
@@ -1423,7 +1522,7 @@ td.num,th.num{text-align:right}
         /* The question on screen at the moment of the call uses the answer the
            caller already holds; every other one uses its stored key. */
         var kk=(qid===state.questionId&&typeof correctOverride==='number')?correctOverride:correctFor(qid);
-        if(typeof kk!=='number')return;
+        if(typeof kk!=='number'){skipped++;skippedQ[qid]=1;return;}
         var ci=answerIndex(qiForQid(qid),a);
         var el=(a&&typeof a.at==='number')?a.at:((a&&typeof a.ms==='number')?a.ms:0);
         if(ci===kk){
@@ -1448,6 +1547,9 @@ td.num,th.num{text-align:right}
       if(a.avg!==b.avg)return a.avg-b.avg;
       return String(a.name).localeCompare(String(b.name));
     });
+    /* Never drop an answer quietly: say how many could not be scored. */
+    state.boardSkipped=skipped;
+    state.boardSkippedQ=Object.keys(skippedQ);
     return rows.map(function(r){return {pid:r.pid,name:r.name,correct:r.correct,score:r.score,avg:(r.avg===Number.MAX_SAFE_INTEGER?null:Math.round(r.avg))}});
   }
   /* Teacher-only results export. No new room state: the board is already there. */
@@ -1466,17 +1568,104 @@ td.num,th.num{text-align:right}
   }
   function endGame(){
     clearInterval(state.tick);
+    /* The board must be built from the room as it is on the server, and the last
+       question's answers may still be on their way when the hold ends. One read
+       taken then was short by the whole last question, so the final board came
+       out exactly the previous question's line. Read, check every question that
+       had a reveal against the answers actually present, and read again while
+       anything is short - the whole room first, then that question's own node. */
+    var tries=0;
+    var attempt=function(){
+      tries++;
+      var after=function(){
+        var short=shortQuestions();
+        if(!short.length){endGameNow();return}
+        if(tries>6){endGameNow();return}
+        var reads=short.map(readAnswersNode);
+        Promise.all(reads).then(function(){setTimeout(attempt,400)},function(){setTimeout(attempt,400)});
+      };
+      try{
+        if(state.relay&&state.relay.reload){
+          state.relay.reload().then(function(j){if(j&&typeof j==='object')state.room=j;after()},after);
+          return;
+        }
+      }catch(e){}
+      after();
+    };
+    attempt();
+  }
+  /* Questions whose reveal showed more answers than this page can now see: the
+     room snapshot is short and must be read again. */
+  function shortQuestions(){
+    var out=[];
+    try{
+      var rc=state.revealCounts||{};
+      var room=getPath(state.room,'answers')||{};
+      var loc=state.answersLocal||{};
+      Object.keys(rc).forEach(function(qid){
+        var seen={};
+        Object.keys(room[qid]||{}).forEach(function(p){seen[p]=1});
+        Object.keys(loc[qid]||{}).forEach(function(p){seen[p]=1});
+        if(Object.keys(seen).length<rc[qid])out.push(qid);
+      });
+    }catch(e){}
+    return out;
+  }
+  /* One question's answers, read on their own. A whole-room read can be a beat
+     behind; this is the smallest read that proves the last question landed. */
+  function readAnswersNode(qid){
+    try{
+      var t=oqAuth.token();
+      var u=String(liveDb()).replace(/\/+$/,'')+'/liveQuiz/'+state.code+'/answers/'+qid+'.json'+(t?('?auth='+encodeURIComponent(t)):'');
+      return fetch(u,{cache:'no-store'}).then(function(r){return r.ok?r.json().catch(function(){return null}):null}).then(function(j){
+        if(j&&typeof j==='object'){
+          var loc=state.answersLocal=state.answersLocal||{};
+          var tgt=loc[qid]=loc[qid]||{};
+          Object.keys(j).forEach(function(pid){var a=j[pid];if(a&&tgt[pid]==null)tgt[pid]=a;});
+          return true;
+        }
+        return false;
+      }).catch(function(){return false});
+    }catch(e){return Promise.resolve(false)}
+  }
+  function endGameNow(){
+    clearInterval(state.tick);
     var board=computeBoard();
     state.rev=(state.rev||0)+1;
     save(LR.path.board,publicBoard(board));
     save(LR.path.meta,Object.assign({},getPath(state.room,'public/meta')||{},{phase:'end',revision:state.rev}));
     state.phase='end';
-    app.innerHTML='<div class="panel">'+bar('Finished · '+((state.quiz&&state.quiz.qs&&state.quiz.qs.length)||0)+' questions')+'<h1>Final board</h1>'+boardTable(board,true)+
+    var skipNote=(state.boardSkipped>0)?('<p class="err" style="margin:.6rem 0 0">'+state.boardSkipped+' answer'+(state.boardSkipped===1?'':'s')+' could not be scored: no correct answer was found for '+esc(String((state.boardSkippedQ||[]).join(', ')))+'. The board below is short by that much.</p>'):'';
+    var diagNote='';
+    if(String(location.search||'').indexOf('diag')>=0){
+      try{
+        var roomA=getPath(state.room,'answers')||{};var locA=state.answersLocal||{};var rcA=state.revealCounts||{};
+        var dnNames=(function(){var out={};try{var pl=getPath(state.room,'public/players')||{};Object.keys(pl).forEach(function(pid){out[pid]=(pl[pid]||{}).name||pid})}catch(e){}return out})();
+        var parts=Object.keys(rcA).map(function(qid){
+          return qid.slice(0,10)+' reveal '+rcA[qid]+' room '+Object.keys(roomA[qid]||{}).length+' local '+Object.keys(locA[qid]||{}).length;
+        });
+        var lastQid=null;
+        try{var mq=getPath(state.room,'public/meta')||{};lastQid=mq.questionId||null}catch(e){}
+        var pair='';
+        if(lastQid){
+          var kk=correctFor(lastQid);
+          var qa=(locA[lastQid]||{});
+          var who=Object.keys(qa).map(function(pid){return String((dnNames||{})[pid]||pid).slice(0,8)+':'+answerIndex(qiForQid(lastQid),qa[pid])});
+          pair=' | last qid '+String(lastQid).slice(0,8)+' qi '+qiForQid(lastQid)+' key '+kk+' answers '+who.join(', ');
+        }
+        diagNote='<p class="small" style="margin:.4rem 0 0">diag: '+esc(parts.join(' | '))+' skipped '+state.boardSkipped+esc(pair)+'</p>';
+      }catch(e){}
+    }
+    app.innerHTML='<div class="panel">'+bar('Finished · '+((state.quiz&&state.quiz.qs&&state.quiz.qs.length)||0)+' questions')+'<h1>Final board</h1>'+skipNote+diagNote+boardTable(board,true)+
       '<div style="margin-top:1rem"><button class="go" id="again">Play again (new room)</button>'+
       '<button class="ghost" id="export">Export results (CSV)</button>'+
       '<button class="warn" id="close">Close the room</button></div>'+
       '<p class="small" style="margin-top:.8rem">Closing ends the room for everyone. The room record stays in the database and is cleared separately; nothing is kept on the site.</p></div>';
-    document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
+    /* Play again opens a new room with the same quiz. It used to drop the host
+       on the picker, where a quiz that arrived through a Live button does not
+       exist, so the teacher could not restart the quiz they had just played.
+       Proved on the 5:10 build and kept. */
+    document.getElementById('again').onclick=function(){var qz=state.quiz;try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};if(qz&&qz.qs&&qz.qs.length){openRoom(qz);}else{screenPick();}};
     var ex=document.getElementById('export');if(ex)ex.onclick=exportResults;
     document.getElementById('close').onclick=function(){closeRoom();};
   }
@@ -1599,7 +1788,11 @@ td.num,th.num{text-align:right}
       '<div style="margin-top:1rem"><button class="go" id="again">Play again (new room)</button>'+
       '<button class="ghost" id="export">Export results (CSV)</button>'+
       '<button class="warn" id="close">Close the room</button></div></div>';
-    document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
+    /* Play again opens a new room with the same quiz. It used to drop the host
+       on the picker, where a quiz that arrived through a Live button does not
+       exist, so the teacher could not restart the quiz they had just played.
+       Proved on the 5:10 build and kept. */
+    document.getElementById('again').onclick=function(){var qz=state.quiz;try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};if(qz&&qz.qs&&qz.qs.length){openRoom(qz);}else{screenPick();}};
     var ex2=document.getElementById('export');if(ex2)ex2.onclick=exportResults;
     document.getElementById('close').onclick=function(){closeRoom();};
   }

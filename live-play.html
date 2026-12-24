@@ -1248,8 +1248,20 @@ var have=getPath(room||{},'answers/'+m.questionId+'/'+pid);if(have){render();ret
       if(m.questionId&&relay&&relay.setQuestion)relay.setQuestion(m.questionId);
       var mine=getPath(room,'answers/'+m.questionId+'/'+pid);
       if(mine){screenAnswered(q,answerIndex(m,mine));return}
+      /* The host writes the question's start time from its own clock. When this
+         device's clock runs ahead of the host's, a question that has just
+         appeared reads as already expired, and the student sees "Time is up"
+         for a question they never got to read. A question this screen has not
+         seen before is never treated as expired: it is shown with a short
+         window and the host closes it in the room, where everyone sees the same
+         thing. */
+      var isNew=(window.__oqSeenQid!==m.questionId);
+      if(isNew){window.__oqSeenQid=m.questionId;window.__oqSeenAt=Date.now();}
       var left=(m.limit||20)*1000-(Date.now()-m.qStart);
-      if(left<=0&&!(typeof m.pausedAt==='number'&&m.pausedAt>0)){screenClosed(m);return}
+      if(left<=0&&!(typeof m.pausedAt==='number'&&m.pausedAt>0)){
+        if(isNew){var mm2=Object.assign({},m,{qStart:Date.now()-Math.max(0,((m.limit||20)*1000)-3000)});screenQuestion(mm2,q);return}
+        screenClosed(m);return;
+      }
       screenQuestion(m,q);return;
     }
     if(m.phase==='reveal'&&q){
