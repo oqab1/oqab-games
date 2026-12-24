@@ -637,12 +637,22 @@ button:disabled{opacity:.5}
          an old card. */
       if(Date.now()-r.award.at<25000)showAward(r.award);
     }
-    if(m.glitch&&m.glitch.at&&m.glitch.at!==pwLastGlitch){
-      pwLastGlitch=m.glitch.at;
-      if(Date.now()-m.glitch.at<45000){glitchUntil=Date.now()+(m.glitch.ms||10000);pwGlitch();}
+    /* The glitch is a window, not an edge. While the room says a scramble is
+       running, every render puts the class back on the new panel. Edge
+       detection missed it whenever a frame did not arrive (a hidden tab closes
+       its stream) and a re-render inside the window used to drop it. */
+    if(m.glitch&&typeof m.glitch.at==='number'){
+      var until=m.glitch.at+(m.glitch.ms||10000);
+      if(Date.now()<until){
+        if(until>glitchUntil)glitchUntil=until;
+        setTimeout(pwGlitchApply,0);
+        clearTimeout(window.__oqgT);
+        window.__oqgT=setTimeout(function(){
+          glitchUntil=0;
+          Array.prototype.forEach.call(document.querySelectorAll('.oqglitching'),function(e){e.className=String(e.className).replace(/\s*oqglitching/,'')});
+        },Math.max(0,until-Date.now()));
+      }
     }
-    /* A render replaces the panel, so the class has to go back on after the new
-       one is in the page, not before it. */
     if(glitchUntil>Date.now())setTimeout(pwGlitchApply,0);
   }
   function screenQuestion(m,q){
