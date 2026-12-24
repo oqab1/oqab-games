@@ -1286,7 +1286,7 @@ td.num,th.num{text-align:right}
      lives inside meta because the room's rules allow no new node; a held
      power-up is bound to the question it will act on the moment that question
      opens, so scoring can never drift onto a later one. */
-  var PW_MAX=6, PW_POOL=['x2','tf'];
+  var PW_MAX=6, PW_POOL=['x2','tf','fifty'];
   var PW_NAME={x2:'2X',tf:'Time Freeze'};
   function pwRec(pid){
     var r=(state.pw||{})[pid];
@@ -1315,7 +1315,7 @@ td.num,th.num{text-align:right}
     });
   }
   function pwBind(meta){
-    var qi=meta.qIndex,qid=meta.questionId,tf=0;
+    var qi=meta.qIndex,qid=meta.questionId,tf=0,fifty=[];
     /* Power Play is one question's chance plus the next: a student who missed
        it does not carry it for the rest of the game. */
     if(state.pp&&typeof state.pp.q==='number'&&qi>state.pp.q+1)state.pp=null;
@@ -1329,12 +1329,28 @@ td.num,th.num{text-align:right}
       r.used=r.used||{};
       r.used[qid]={id:r.pending,q:qi};
       if(r.pending==='tf')tf++;
+      if(r.pending==='fifty')fifty.push(pid);
       r.pending=null;
     });
     /* Time Freeze adds ten seconds to the question itself. The answer is
        published the moment the window closes, so a per-student extension would
        hand that student the answer while they could still tap; the extra time
        is the question's, and the room gets it together. */
+    /* 50-50: the two options to hide are chosen here, from the answer key this
+       page holds, and written to pw/<uid> - a node the rules let only that
+       student read. Nothing about the answer reaches the rest of the room. */
+    fifty.forEach(function(pid){
+      try{
+        var q=(state.quiz&&state.quiz.qs&&state.quiz.qs[qi])||{};
+        var ids=(q.optionIds&&q.optionIds.length===4)?q.optionIds:['A','B','C','D'];
+        var c=(typeof state.answersKey[qi]==='number')?state.answersKey[qi]:correctFor(qid);
+        if(typeof c!=='number')return;
+        var wrong=[0,1,2,3].filter(function(i){return i!==c});
+        for(var i=wrong.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=wrong[i];wrong[i]=wrong[j];wrong[j]=t}
+        var hide=String(ids[wrong[0]])+','+String(ids[wrong[1]]);
+        state.relay.put('pw/'+pid,{qid:qid,hide:hide});
+      }catch(e){}
+    });
     if(tf){
       meta.limit=(meta.limit||state.limit)+10;
       meta.closesAt=(meta.qStart||Date.now())+meta.limit*1000;
