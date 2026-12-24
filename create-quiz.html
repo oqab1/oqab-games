@@ -703,9 +703,39 @@ D. playing</pre>
     if (replacesTyped() && !confirm('Clear the questions in the box? They are not saved anywhere else.')) return;
     $('box').value = ''; showProblems([]); $('success').innerHTML = ''; status('');
   });
+  /* "Copy the example" puts the example on the clipboard, which is what the
+     label says and what the flow needs: it goes to an AI, and what comes back
+     is pasted into the box. It also still fills the box, so the format is
+     visible, and it does the copy before asking about replacing anything. */
+  function copyExample(txt) {
+    var said = function (msg, bad) { status(msg, bad); };
+    var copied = function () { said('Example copied. Paste it into ChatGPT, then paste its answer back into the box.'); };
+    var failed = function () {
+      said('The example is now in the box. Select it and copy it, then send it to ChatGPT.', true);
+      try { $('box').focus(); $('box').select(); } catch (e) {}
+    };
+    var legacy = function () {
+      try {
+        var t = document.createElement('textarea');
+        t.value = txt; t.setAttribute('readonly', '');
+        t.style.position = 'fixed'; t.style.top = '-1000px'; t.style.opacity = '0';
+        document.body.appendChild(t); t.focus(); t.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        t.remove();
+        if (ok) copied(); else failed();
+      } catch (e) { failed(); }
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(copied, legacy);
+      else legacy();
+    } catch (e) { legacy(); }
+  }
   $('example').addEventListener('click', function () {
+    var txt = $('fmt').textContent;
+    copyExample(txt);
     if (replacesTyped() && !confirm('Replace what is in the box with the example? Your questions are not saved anywhere else.')) return;
-    $('box').value = $('fmt').textContent;
+    $('box').value = txt;
     $('box').focus();
   });
   restoreDraft();
