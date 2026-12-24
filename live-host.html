@@ -180,9 +180,9 @@ td.num,th.num{text-align:right}
   })();
 
   var app=document.getElementById('app');
-  var P_DEFAULT=15, LIMIT_DEFAULT=20, BONUS_CAP_RATIO=0.9;
+  var P_DEFAULT=15, LIMIT_DEFAULT=20, BONUS_CAP_RATIO=0.9, HOLD_DEFAULT=5;
   var ALPHA='BCDFGHJKLMNPQRSTVWXYZ';
-  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:''};
+  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null};
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function setPath(o,p,v){var k=p.split('/').filter(Boolean),t=o;for(var i=0;i<k.length-1;i++){t[k[i]]=t[k[i]]||{};t=t[k[i]]}t[k[k.length-1]]=v}
@@ -452,29 +452,14 @@ td.num,th.num{text-align:right}
     };
   }
   function offerExistingRoom(quiz,ex){ offerChoice(ex,function(){ startRoom(quiz); }); }
-  /* A cold page load has real work to do - restore the account, mint a token,
-     check the room - and a single still line for forty seconds reads as a page
-     that has hung, so the teacher presses it again. This says which step it is
-     on and, when a step runs long, says it is still working and not to press
-     again. Nothing here makes the work faster; it makes the wait honest. */
-  function progress(line){
-    var el=document.getElementById('prog');
-    if(!el){app.innerHTML='<div class="panel"><h1>Opening a room</h1><p class="small" id="prog"></p></div>';el=document.getElementById('prog');}
-    if(el)el.textContent=line;
-  }
   function openRoom(quiz){
     state.quiz=quiz;state.answersKey=quiz.qs.map(function(q){return q.a});
-    progress('Checking your account ...');
-    var t1=setTimeout(function(){progress('Still checking your account - this page is working. Do not press the button again.')},5000);
+    app.innerHTML='<div class="panel"><h1>'+esc(quiz.title)+'</h1><p class="small">Opening a room ...</p></div>';
     oqAuth.ready.then(function(){
-      clearTimeout(t1);
       return hostAllowed().then(function(ok){
         if(!ok){refuseHost();return null}
-        progress('Signed in. Building the room ...');
-        var t2=setTimeout(function(){progress('Still building the room - a slow connection makes this take a few seconds. Do not press the button again.')},6000);
         return useSiteSession().then(function(){
           return liveRoomHere().then(function(ex){
-            clearTimeout(t2);
             if(ex){offerExistingRoom(quiz,ex);return}
             return startRoom(quiz);
           });
@@ -488,19 +473,6 @@ td.num,th.num{text-align:right}
      no admin flag and no anonymous session for hosting. Guests still join a
      room by code or link without an account. */
   function hostAllowed(){
-    /* A cold page load is still restoring the account when this first runs, and
-       asking too early told a signed-in teacher to sign in - twice, on a real
-       account, with a reload then working. So wait for the account layer to
-       settle before judging, and only refuse when it has settled and there is
-       still no session. */
-    var settled=Promise.resolve(null);
-    try{
-      var A0=window.OQAccount;
-      if(A0&&typeof A0.ready==='function')settled=Promise.resolve().then(function(){return A0.ready()}).catch(function(){return null});
-    }catch(e){}
-    return settled.then(function(){return hostAllowedNow()});
-  }
-  function hostAllowedNow(){
     /* The site's own registered session decides. It used to ask OQTeacher, which
        is the console's separate compat app and has no session on this page - so a
        signed-in account was told to sign in. Ask the account layer, then the quiz
@@ -660,6 +632,41 @@ td.num,th.num{text-align:right}
       useSiteSession().then(attachStream,attachStream);
       });
   }
+  /* Nothing may leave the room standing still. If a phase has run past its own
+     deadline by a couple of seconds and nothing has moved - a timer a background
+     tab never ran, a page that came back from sleep, a write that did not land -
+     this puts it right. It only ever acts on the question the room is actually
+     on, and every action it takes is guarded by that question's id, so it cannot
+     fire twice for one question or skip one. A quiz that freezes in front of a
+     class is worse than one that waits, so this is the belt to the scheduler's
+     braces. */
+  function watchdog(){
+    if(state.watchdogTick)return;
+    state.watchdogTick=setInterval(function(){
+      if(state.busy)return;
+      var m=getPath(state.room,'public/meta')||{};
+      if(!m||!m.q||m.pausedAt)return;
+      var now=Date.now()-(state.clockOffset||0);
+      if(m.phase==='question'&&typeof m.qStart==='number'){
+        var over=now-(m.qStart+(m.limit||LIMIT_DEFAULT)*1000);
+        if(over>2500){
+          /* Take the room's question as this page's question before acting: a
+             page that came back may still be holding the previous id. */
+          if(m.questionId)state.questionId=m.questionId;
+          if(typeof m.qIndex==='number')state.qIndex=m.qIndex;
+          reveal();
+        }
+        return;
+      }
+      if(m.phase==='reveal'&&typeof m.revealAt==='number'&&m.questionId&&m.questionId===state.questionId){
+        var hold=(typeof m.hold==='number')?m.hold:state.hold;
+        if(now-(m.revealAt+hold)>3000){
+          if(state.holdTick){clearInterval(state.holdTick);state.holdTick=null}
+          nextQuestion();
+        }
+      }
+    },3000);
+  }
   function attachStream(){
     try{if(state.relay&&state.relay.attach)state.relay.attach()}catch(e){}
     watchLobbyStream();
@@ -788,9 +795,14 @@ td.num,th.num{text-align:right}
           if(q){state.quiz=q;state.answersKey=q.qs.map(function(x){return x.a});}
           state.qIndex=(typeof m.qIndex==='number')?m.qIndex:-1;
           state.rev=m.revision||0;state.runId=m.runId||null;state.resuming=false;
+          /* A resumed room must know which question it is on: the question's
+             own timer refuses to act on any question but the one this page
+             thinks it is showing, and without this a refresh froze the room on
+             that question for ever now that nothing else advances it. */
+          state.questionId=m.questionId||null;
           if(m.phase==='lobby'){state.phase='lobby';screenLobby();}
           else if(m.phase==='question'){state.phase='question';screenQuestion(m);}
-          else if(m.phase==='reveal'){renderRevealFromRoom(m);}
+          else if(m.phase==='reveal'){renderRevealFromRoom(m);startHold();}
           else if(m.phase==='end'){renderEndFromRoom();}
           else {state.phase='lobby';screenLobby();}
           /* A resumed room used to draw once and never attach: no stream, and
@@ -974,7 +986,7 @@ td.num,th.num{text-align:right}
     /* No kick control is rendered, so nothing is wired for one. */
     document.getElementById('start').onclick=function(){startGame();};
     var lc=document.getElementById('lobbyclose');
-    if(lc)lc.onclick=function(){confirmEnd('close',closeRoom);};
+    if(lc)lc.onclick=function(){closeRoom();};
     /* one control ends the room; the duplicate Close room button that did the same
        thing was removed so the screen says it once. */
   }
@@ -1034,7 +1046,7 @@ td.num,th.num{text-align:right}
       /* The speed bonus is a room setting, published with the question so the
          player page scores exactly the way the board does. */
       bonus:state.bonus?1:0,
-      limit:state.limit,points:state.points,correct:null,why:null};
+      limit:state.limit,points:state.points,correct:null,why:null,hold:state.hold};
     save(LR.path.meta,meta);
     /* The key - the correct option and the explanation - lives in its own
        host-only node. The room can read neither until the reveal writes them,
@@ -1058,6 +1070,10 @@ td.num,th.num{text-align:right}
     state.phase='question';
     var m=fresh||getPath(state.room,'public/meta')||{};var q=m.q;
     if(!q){return}
+    /* Whatever route drew this screen - a fresh question, a resume, a repaint -
+       this page is now on that question. The question's timer refuses to act on
+       any other id, and a resumed room that never set it froze on its question. */
+    if(m.questionId)state.questionId=m.questionId;
     var players=getPath(state.room,'public/players')||{};
     var answered=answeredCount(m.questionId);
     app.innerHTML='<div class="panel">'+bar(counter(m)+' · '+answered+' of '+Object.keys(players).length+' answered')+
@@ -1092,13 +1108,19 @@ td.num,th.num{text-align:right}
      the limit, which the rules already use as the answer window. */
   function togglePause(){
     var m=Object.assign({},getPath(state.room,'public/meta')||{});
-    if(!m.q||m.phase!=='question')return;
+    if(!m.q)return;
+    if(m.phase!=='question'&&m.phase!=='reveal')return;
     state.rev=(state.rev||0)+1;
     if(m.pausedAt){
       var pausedMs=Math.max(0,Date.now()-(state.clockOffset||0)-m.pausedAt);
-      var opened=(typeof m.openedAt==='number')?m.openedAt:m.qStart;
-      m.openedAt=opened+pausedMs;
-      m.qStart=opened+pausedMs;
+      if(m.phase==='reveal'){
+        /* The hold resumes with the time it had left, not from the top. */
+        if(typeof m.revealAt==='number')m.revealAt=m.revealAt+pausedMs;
+      }else{
+        var opened=(typeof m.openedAt==='number')?m.openedAt:m.qStart;
+        m.openedAt=opened+pausedMs;
+        m.qStart=opened+pausedMs;
+      }
       m.pausedAt=null;
       m.pausedMs=pausedMs;
     }else{
@@ -1106,7 +1128,8 @@ td.num,th.num{text-align:right}
     }
     m.revision=state.rev;
     save(LR.path.meta,m);
-    screenQuestion(m);
+    if(m.phase==='reveal'){screenReveal((state.lastCorrect!=null?state.lastCorrect:(typeof m.correct==='number'?m.correct:0)),state.lastCounts||m.counts||[0,0,0,0],state.lastBoard||getPath(state.room,'public/board')||[]);startHold();}
+    else{screenQuestion(m);}
   }
   function addTenSeconds(){
     var m=Object.assign({},getPath(state.room,'public/meta')||{});
@@ -1134,7 +1157,11 @@ td.num,th.num{text-align:right}
     /* Phase, answer and explanation go in one write, tagged with the question id. */
     state.rev=(state.rev||0)+1;
     var answered=answeredCount(m.questionId);
-    var meta=Object.assign({},m,{phase:'reveal',correct:correct,why:(state.quiz.qs[qi]||{}).w||'',revision:state.rev,counts:counts,answeredCount:answered,playerCount:Object.keys(players).length});
+    /* revealAt is the instant the answer went up. Every screen measures the hold
+       from it, so a slow phone and this laptop agree and nothing depends on a
+       timer that a background tab may have throttled. */
+    var meta=Object.assign({},m,{phase:'reveal',correct:correct,why:(state.quiz.qs[qi]||{}).w||'',revision:state.rev,counts:counts,answeredCount:answered,playerCount:Object.keys(players).length,revealAt:Date.now()-(state.clockOffset||0)});
+    state.lastBoard=board;state.lastCounts=counts;state.lastCorrect=correct;
     save(LR.path.meta,meta);
     save(LR.path.board,publicBoard(board));
     /* The reveal record, keyed to the question it belongs to: a reveal for any
@@ -1143,6 +1170,27 @@ td.num,th.num{text-align:right}
     save(LR.path.reveal(m.questionId),LR.reveal(correct,(state.quiz.qs[qi]||{}).w||''));
     state.busy=false;
     screenReveal(correct,counts,board);
+    startHold();
+  }
+  /* The room advances itself. After a question's window closes the answer is up
+     for the hold, then the next question goes up with no click from anyone. The
+     hold is measured against the server-anchored revealAt, never against a
+     timer's own idea of how long it has been running, so a throttled tab or a
+     laptop that slept does not advance late or twice. Pause stops it. */
+  function startHold(){
+    if(state.holdTick)clearInterval(state.holdTick);
+    state.holdTick=setInterval(function(){
+      if(state.busy)return;
+      var m=getPath(state.room,'public/meta')||{};
+      if(!m||m.phase!=='reveal'){clearInterval(state.holdTick);state.holdTick=null;return}
+      if(m.pausedAt)return;
+      if(typeof m.revealAt!=='number')return;
+      var hold=(typeof m.hold==='number')?m.hold:state.hold;
+      if((Date.now()-(state.clockOffset||0))-m.revealAt>=hold){
+        clearInterval(state.holdTick);state.holdTick=null;
+        nextQuestion();
+      }
+    },250);
   }
   function screenReveal(correct,counts,board){
     state.phase='reveal';
@@ -1154,10 +1202,13 @@ td.num,th.num{text-align:right}
       }).join('')+'</div>'+
       (m.why?'<p class="small" style="margin-top:.7rem"><b>Why it is right:</b> '+esc(m.why)+'</p>':'')+
       '<h2>Top five</h2>'+boardTable(board.slice(0,5),true)+
-      '<div style="margin-top:1rem"><button class="go" id="next">'+(state.qIndex>=state.quiz.qs.length-1?'Show the final board':'Next question')+'</button>'+
+      '<p class="small" style="margin-top:.6rem">The quiz moves on by itself. Pause if you want to stop and explain.</p>'+
+      '<div style="margin-top:.6rem"><button class="go" id="next">'+(state.qIndex>=state.quiz.qs.length-1?'Show the final board':'Skip ahead')+'</button>'+
+      '<button class="ghost" id="pause">'+((getPath(state.room,'public/meta')||{}).pausedAt?'Resume':'Pause')+'</button>'+
       '<button class="warn" id="end">End the game</button></div></div>';
     arm(document.getElementById('next'),nextQuestion);
-    arm(document.getElementById('end'),function(){confirmEnd('end',endGame)});
+    arm(document.getElementById('pause'),togglePause);
+    arm(document.getElementById('end'),endGame);
   }
   /* A click aimed at the screen that was just replaced must not fire the button
      that took its place. */
@@ -1263,7 +1314,7 @@ td.num,th.num{text-align:right}
       '<p class="small" style="margin-top:.8rem">Closing ends the room for everyone. The room record stays in the database and is cleared separately; nothing is kept on the site.</p></div>';
     document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
     var ex=document.getElementById('export');if(ex)ex.onclick=exportResults;
-    document.getElementById('close').onclick=function(){confirmEnd('close',closeRoom)};
+    document.getElementById('close').onclick=function(){closeRoom();};
   }
   /* The room server is full. Say how many students are not connected and do not
      pretend the round can go on. */
@@ -1279,25 +1330,6 @@ td.num,th.num{text-align:right}
       var n=Object.keys(pl).length;
       b.textContent='The quiz server is full, so some students are not connected ('+n+' in the room). Do not move to the next question yet.';
     }catch(e){}
-  }
-  /* Ending a room ends it for the whole class and cannot be undone, and the
-     control sits one mis-click away from the buttons a teacher uses all lesson.
-     So it asks first, and the safe answer is the first one. The question is an
-     overlay, not a new screen: the page underneath keeps its timers and its
-     buttons, so "Keep going" costs nothing and loses no place. Nothing else on
-     the page asks - a confirm on ordinary controls is only friction. */
-  function confirmEnd(what,fn){
-    if(document.getElementById('endconfirm'))return;
-    var ov=document.createElement('div');
-    ov.id='endconfirm';
-    ov.style.cssText='position:fixed;inset:0;background:rgba(20,20,20,.55);display:flex;align-items:center;justify-content:center;z-index:200;padding:1rem';
-    ov.innerHTML='<div class="panel" style="max-width:26rem"><h1>'+(what==='close'?'Close the room?':'End the game?')+'</h1>'+
-      '<p>This ends the room for every student in it. The code stops working and the room cannot be reopened - you would start a new room with a new code.</p>'+
-      '<div style="margin-top:1rem"><button class="go" id="keepgoing">Keep going</button> '+
-      '<button class="warn" id="reallyend">Yes, end it</button></div></div>';
-    document.body.appendChild(ov);
-    document.getElementById('keepgoing').onclick=function(){try{ov.remove()}catch(e){}};
-    document.getElementById('reallyend').onclick=function(){try{ov.remove()}catch(e){}fn()};
   }
   function closeRoom(){
     clearInterval(state.tick);
@@ -1365,7 +1397,7 @@ td.num,th.num{text-align:right}
       '<button class="warn" id="close">Close the room</button></div></div>';
     document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
     var ex2=document.getElementById('export');if(ex2)ex2.onclick=exportResults;
-    document.getElementById('close').onclick=function(){confirmEnd('close',closeRoom)};
+    document.getElementById('close').onclick=function(){closeRoom();};
   }
   /* Leaving the page ends the room too. keepalive lets the delete finish after
      the page is gone; if the browser kills it anyway, the room expires and the
