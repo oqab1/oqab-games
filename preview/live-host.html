@@ -1065,7 +1065,7 @@ td.num,th.num{text-align:right}
   }
   function nextQuestion(){
     state.qIndex++;
-    if(state.qIndex>=state.quiz.qs.length){endGame();return}
+    if(state.qIndex>=state.quiz.qs.length){state.qIndex=state.quiz.qs.length-1;endGame();return}
     var q=state.quiz.qs[state.qIndex];
     /* Every question gets its own id, so
        an answer or a reveal can never be read against a different question. */
@@ -1358,9 +1358,14 @@ td.num,th.num{text-align:right}
     if(!a)return -1;
     if(typeof a.c==='number')return a.c;
     if(typeof a.optionId!=='string')return -1;
-    var q=(state.quiz&&state.quiz.qs&&state.quiz.qs[qi])||null;
+    var qs=(state.quiz&&state.quiz.qs)||[];
+    var q=qs[qi]||null;
     var ids=(q&&q.optionIds)||null;
     if(ids){var k=ids.indexOf(a.optionId);if(k>=0)return k}
+    /* The index this page resolved may not be the question the answer belongs
+       to - at the end of the quiz it used to point past the last question - so
+       look for the option id in every question before giving up on it. */
+    for(var i=0;i<qs.length;i++){var ids2=qs[i]&&qs[i].optionIds;if(ids2){var k2=ids2.indexOf(a.optionId);if(k2>=0)return k2}}
     return 'ABCD'.indexOf(a.optionId);
   }
   function arm(el,fn){if(!el)return;var t0=Date.now();el.onclick=function(ev){if(Date.now()-t0<300)return;fn(ev)}}
@@ -1478,7 +1483,8 @@ td.num,th.num{text-align:right}
      - against the wrong ids. */
   function qiForQid(qid){
     if(!qid)return 0;
-    if(state.questionId&&qid===state.questionId&&typeof state.qIndex==='number'&&state.qIndex>=0)return state.qIndex;
+    var _n=((state.quiz&&state.quiz.qs)||[]).length;
+    if(state.questionId&&qid===state.questionId&&typeof state.qIndex==='number'&&state.qIndex>=0&&state.qIndex<_n)return state.qIndex;
     var m=/^q(\d+)-/.exec(String(qid));
     if(m){var n=parseInt(m[1],10);if(n>0)return n-1}
     var qs=(state.quiz&&state.quiz.qs)||[];
@@ -1634,10 +1640,20 @@ td.num,th.num{text-align:right}
     if(String(location.search||'').indexOf('diag')>=0){
       try{
         var roomA=getPath(state.room,'answers')||{};var locA=state.answersLocal||{};var rcA=state.revealCounts||{};
+        var dnNames=(function(){var out={};try{var pl=getPath(state.room,'public/players')||{};Object.keys(pl).forEach(function(pid){out[pid]=(pl[pid]||{}).name||pid})}catch(e){}return out})();
         var parts=Object.keys(rcA).map(function(qid){
           return qid.slice(0,10)+' reveal '+rcA[qid]+' room '+Object.keys(roomA[qid]||{}).length+' local '+Object.keys(locA[qid]||{}).length;
         });
-        diagNote='<p class="small" style="margin:.4rem 0 0">diag: '+esc(parts.join(' | '))+' skipped '+state.boardSkipped+'</p>';
+        var lastQid=null;
+        try{var mq=getPath(state.room,'public/meta')||{};lastQid=mq.questionId||null}catch(e){}
+        var pair='';
+        if(lastQid){
+          var kk=correctFor(lastQid);
+          var qa=(locA[lastQid]||{});
+          var who=Object.keys(qa).map(function(pid){return String((dnNames||{})[pid]||pid).slice(0,8)+':'+answerIndex(qiForQid(lastQid),qa[pid])});
+          pair=' | last qid '+String(lastQid).slice(0,8)+' qi '+qiForQid(lastQid)+' key '+kk+' answers '+who.join(', ');
+        }
+        diagNote='<p class="small" style="margin:.4rem 0 0">diag: '+esc(parts.join(' | '))+' skipped '+state.boardSkipped+esc(pair)+'</p>';
       }catch(e){}
     }
     app.innerHTML='<div class="panel">'+bar('Finished · '+((state.quiz&&state.quiz.qs&&state.quiz.qs.length)||0)+' questions')+'<h1>Final board</h1>'+skipNote+diagNote+boardTable(board,true)+
