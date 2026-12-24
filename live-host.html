@@ -182,7 +182,7 @@ td.num,th.num{text-align:right}
   var app=document.getElementById('app');
   var P_DEFAULT=15, LIMIT_DEFAULT=20, BONUS_CAP_RATIO=0.9, HOLD_DEFAULT=5;
   var ALPHA='BCDFGHJKLMNPQRSTVWXYZ';
-  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null,pw:{},pp:null,glitch:null,pwLoaded:false,keyLocal:{}};
+  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null,pw:{},pp:null,glitch:null,pwLoaded:false,keyLocal:{},confirming:false};
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function setPath(o,p,v){var k=p.split('/').filter(Boolean),t=o;for(var i=0;i<k.length-1;i++){t[k[i]]=t[k[i]]||{};t=t[k[i]]}t[k[k.length-1]]=v}
@@ -1499,6 +1499,7 @@ td.num,th.num{text-align:right}
      from - the lobby, the final board or the paused screen. Cancelling puts the
      teacher back on the screen they were on with the room untouched. */
   function closeRoom(){
+    state.confirming=true;
     var n=0;
     try{n=Object.keys(getPath(state.room,'public/players')||{}).length}catch(e){}
     app.innerHTML='<div class="panel"><h1>Close the room?</h1>'+
@@ -1511,6 +1512,7 @@ td.num,th.num{text-align:right}
     if(k)k.onclick=function(){backToRoom()};
   }
   function backToRoom(){
+    state.confirming=false;
     var m=getPath(state.room,'public/meta')||{};
     if(state.phase==='lobby'||m.phase==='lobby'){screenLobby();return}
     if(m.phase==='end'){state.phase='end';renderEndFromRoom();return}
@@ -1519,6 +1521,7 @@ td.num,th.num{text-align:right}
     screenPick();
   }
   function doCloseRoom(){
+    state.confirming=false;
     clearInterval(state.tick);
     if(state.watchTimer){clearInterval(state.watchTimer);state.watchTimer=null}
     state.streamNote='';
@@ -1536,6 +1539,9 @@ td.num,th.num{text-align:right}
   }
   function onRoom(r){
     state.room=r||{};
+    /* A room write must not repaint over the close confirmation: a presence
+       update arrives every minute and would wipe it off the screen. */
+    if(state.confirming)return;
     /* The power-up state lives in meta, so a resumed page (or a second one)
        takes it from the room once, rather than starting empty. After that this
        page is the writer: a stream snapshot that is a moment behind must not
