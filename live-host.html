@@ -1270,18 +1270,6 @@ td.num,th.num{text-align:right}
     if(!qid)return null;
     var local=(state.keyLocal||{})[qid];
     if(typeof local==='number')return local;
-    /* The host is running this quiz, so the answer to any question it played is
-       in memory. The board used to depend on the key node reaching the room,
-       which it had not done when the last question ended: that question was
-       then skipped, so the final board was lower than the reveal it followed.
-       Read the quiz first, and fall back to the room only for a question this
-       page did not open. */
-    var idx=-1;
-    var mm=/^q(\d+)-/.exec(String(qid));
-    if(mm){var n=parseInt(mm[1],10);if(n>0)idx=n-1}
-    if(idx<0){var qs0=(state.quiz&&state.quiz.qs)||[];for(var i0=0;i0<qs0.length;i0++){if(qs0[i0]&&qs0[i0].id===qid){idx=i0;break}}}
-    var qq=(idx>=0&&state.quiz&&state.quiz.qs)?state.quiz.qs[idx]:null;
-    if(qq&&typeof qq.a==='number')return qq.a;
     var k=getPath(state.room,'key')||{};
     if(k[qid]&&typeof k[qid].correct==='number')return k[qid].correct;
     return null;
@@ -1488,10 +1476,7 @@ td.num,th.num{text-align:right}
       '<button class="ghost" id="export">Export results (CSV)</button>'+
       '<button class="warn" id="close">Close the room</button></div>'+
       '<p class="small" style="margin-top:.8rem">Closing ends the room for everyone. The room record stays in the database and is cleared separately; nothing is kept on the site.</p></div>';
-    /* Play again opens a new room with the same quiz. It used to drop the host
-       on the picker, where a quiz that arrived through a Live button does not
-       exist, so the teacher could not restart the quiz they had just played. */
-    document.getElementById('again').onclick=function(){var qz=state.quiz;try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};if(qz&&qz.qs&&qz.qs.length){openRoom(qz);}else{screenPick();}};
+    document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
     var ex=document.getElementById('export');if(ex)ex.onclick=exportResults;
     document.getElementById('close').onclick=function(){closeRoom();};
   }
@@ -1614,10 +1599,7 @@ td.num,th.num{text-align:right}
       '<div style="margin-top:1rem"><button class="go" id="again">Play again (new room)</button>'+
       '<button class="ghost" id="export">Export results (CSV)</button>'+
       '<button class="warn" id="close">Close the room</button></div></div>';
-    /* Play again opens a new room with the same quiz. It used to drop the host
-       on the picker, where a quiz that arrived through a Live button does not
-       exist, so the teacher could not restart the quiz they had just played. */
-    document.getElementById('again').onclick=function(){var qz=state.quiz;try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};if(qz&&qz.qs&&qz.qs.length){openRoom(qz);}else{screenPick();}};
+    document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
     var ex2=document.getElementById('export');if(ex2)ex2.onclick=exportResults;
     document.getElementById('close').onclick=function(){closeRoom();};
   }
