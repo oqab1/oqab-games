@@ -182,7 +182,7 @@ td.num,th.num{text-align:right}
   var app=document.getElementById('app');
   var P_DEFAULT=15, LIMIT_DEFAULT=20, BONUS_CAP_RATIO=0.9, HOLD_DEFAULT=5;
   var ALPHA='BCDFGHJKLMNPQRSTVWXYZ';
-  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null,pw:{},pp:null,glitch:null,pwLoaded:false};
+  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null,pw:{},pp:null,glitch:null,pwLoaded:false,keyLocal:{}};
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function setPath(o,p,v){var k=p.split('/').filter(Boolean),t=o;for(var i=0;i<k.length-1;i++){t[k[i]]=t[k[i]]||{};t=t[k[i]]}t[k[k.length-1]]=v}
@@ -472,11 +472,11 @@ td.num,th.num{text-align:right}
   /* Brief v3: any registered account hosts, on the site's own session. There is
      no admin flag and no anonymous session for hosting. Guests still join a
      room by code or link without an account. */
-  function hostAllowed(){
-    /* The site's own registered session decides. It used to ask OQTeacher, which
-       is the console's separate compat app and has no session on this page - so a
-       signed-in account was told to sign in. Ask the account layer, then the quiz
-       layer's auth, and only then give up. Guests still join without an account. */
+  /* A signed-in teacher must never be told to sign in because the page asked
+     too early. The account layer and the quiz layer are both consulted, and if
+     neither has an answer yet the check waits and asks again - up to about
+     twenty seconds - before it refuses. Guests still join without an account. */
+  function hostAllowedOnce(){
     var A=window.OQAccount;
     if(A&&A.state&&A.state.user&&A.state.user.uid)return Promise.resolve(true);
     var Q=window.OQZ;
@@ -485,6 +485,18 @@ td.num,th.num{text-align:right}
       return Q.refreshUser().then(function(u){return !!(u&&u.uid)}).catch(function(){return false});
     }
     return Promise.resolve(false);
+  }
+  function hostAllowed(){
+    var tries=0;
+    function attempt(){
+      tries++;
+      return hostAllowedOnce().then(function(ok){
+        if(ok)return true;
+        if(tries>=10)return false;
+        return new Promise(function(r){setTimeout(r,2000)}).then(attempt);
+      });
+    }
+    return attempt();
   }
   function refuseHost(){
     app.innerHTML='<div class="panel"><h1>Host a live quiz</h1>'+
@@ -1062,6 +1074,11 @@ td.num,th.num{text-align:right}
        host-only node. The room can read neither until the reveal writes them,
        and the reveal is keyed to this question's id. */
     save(LR.path.keyFor(questionId),LR.key(questionId,state.answersKey[state.qIndex],(state.quiz.qs[state.qIndex]||{}).w||''));
+    /* The answer to every question this page opened, kept here as well as in the
+       room. endGame() rebuilds the board from the room's key node, and if the
+       last key had not reached this page's copy yet the last question scored
+       zero - the final board was lower than the reveal it followed. */
+    if(typeof state.answersKey[state.qIndex]==='number')state.keyLocal[questionId]=state.answersKey[state.qIndex];
     /* The deadline is the server's, not this laptop's: read the stored opening
        time back and measure from it, correcting for this machine's clock. */
     setTimeout(function(){
@@ -1250,8 +1267,11 @@ td.num,th.num{text-align:right}
   /* The correct option for a question, from the host-only key node. Written per
      question id, so it survives a resume and can never be read by a player. */
   function correctFor(qid){
+    if(!qid)return null;
+    var local=(state.keyLocal||{})[qid];
+    if(typeof local==='number')return local;
     var k=getPath(state.room,'key')||{};
-    if(qid&&k[qid]&&typeof k[qid].correct==='number')return k[qid].correct;
+    if(k[qid]&&typeof k[qid].correct==='number')return k[qid].correct;
     return null;
   }
   function answerIndex(qi,a){
@@ -1400,7 +1420,9 @@ td.num,th.num{text-align:right}
       var p=players[pid]||{};var correct=0,bonus=0,tsum=0;
       Object.keys(allAnswers).forEach(function(qid){
         var a=(allAnswers[qid]||{})[pid];if(!a)return;
-        var kk=correctFor(qid);
+        /* The question on screen at the moment of the call uses the answer the
+           caller already holds; every other one uses its stored key. */
+        var kk=(qid===state.questionId&&typeof correctOverride==='number')?correctOverride:correctFor(qid);
         if(typeof kk!=='number')return;
         var ci=answerIndex(qiForQid(qid),a);
         var el=(a&&typeof a.at==='number')?a.at:((a&&typeof a.ms==='number')?a.ms:0);
