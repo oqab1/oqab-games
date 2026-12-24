@@ -1322,9 +1322,14 @@ td.num,th.num{text-align:right}
     Object.keys(state.pw||{}).forEach(function(pid){
       var r=state.pw[pid];
       if(!r||!r.pending||r.forQ!==qi)return;
-      r.use={id:r.pending,qid:qid,q:qi};
+      /* One record per question it was bound to, never one slot: a single slot
+         was overwritten by the next question's power-up and the earlier one's
+         score silently went away (a student's points went 45 -> 30 at the end
+         of a game). */
+      r.used=r.used||{};
+      r.used[qid]={id:r.pending,q:qi};
+      if(r.pending==='tf')tf++;
       r.pending=null;
-      if(r.use.id==='tf')tf++;
     });
     /* Time Freeze adds ten seconds to the question itself. The answer is
        published the moment the window closes, so a per-student extension would
@@ -1388,7 +1393,7 @@ td.num,th.num{text-align:right}
           var gain=P;if(bonusOn)gain+=Math.round(0.5*P*(1-ms/T));
           /* 2X: the one question it was bound to is worth double to that student. */
           var _rec=(state.pw||{})[pid];
-          if(_rec&&_rec.use&&_rec.use.qid===qid&&_rec.use.id==='x2')gain*=2;
+          if(_rec&&_rec.used&&_rec.used[qid]&&_rec.used[qid].id==='x2')gain*=2;
           /* Power Play: every student's first correct answer after the host
              played it is worth half again as much. */
           var _when=(a&&typeof a.answeredAt==='number')?a.answeredAt:el;
