@@ -1350,6 +1350,20 @@ td.num,th.num{text-align:right}
     state.glitch={at:Date.now(),ms:10000};
     save(LR.path.meta,Object.assign({},m,{}));
   }
+  /* The question index a stored answer belongs to. The board is rebuilt from
+     every answer in the room, so a question that is no longer on screen has to
+     be mapped through its OWN option ids: it used to be mapped through question
+     0's, which scored any answer to an earlier question - a late one above all
+     - against the wrong ids. */
+  function qiForQid(qid){
+    if(!qid)return 0;
+    if(state.questionId&&qid===state.questionId&&typeof state.qIndex==='number'&&state.qIndex>=0)return state.qIndex;
+    var m=/^q(\d+)-/.exec(String(qid));
+    if(m){var n=parseInt(m[1],10);if(n>0)return n-1}
+    var qs=(state.quiz&&state.quiz.qs)||[];
+    for(var i=0;i<qs.length;i++){if(qs[i]&&qs[i].id===qid)return i}
+    return 0;
+  }
   function computeBoard(correctOverride){
     var m=getPath(state.room,'public/meta')||{};var P=m.points||P_DEFAULT;var T=(m.limit||LIMIT_DEFAULT)*1000;
     /* The room's own setting wins, so a resumed room keeps the rule it started with. */
@@ -1367,7 +1381,7 @@ td.num,th.num{text-align:right}
         var a=(allAnswers[qid]||{})[pid];if(!a)return;
         var kk=correctFor(qid);
         if(typeof kk!=='number')return;
-        var ci=answerIndex(state.questionId===qid?state.qIndex:0,a);
+        var ci=answerIndex(qiForQid(qid),a);
         var el=(a&&typeof a.at==='number')?a.at:((a&&typeof a.ms==='number')?a.ms:0);
         if(ci===kk){
           correct++;var ms=Math.min(Math.max(0,el||0),T);tsum+=ms;
