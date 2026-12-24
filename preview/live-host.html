@@ -1125,7 +1125,12 @@ td.num,th.num{text-align:right}
       var pb=document.getElementById('pb');if(pb)pb.style.width=Math.max(0,Math.min(100,left/T*100))+'%';
       var players=getPath(state.room,'public/players')||{};var n=Object.keys(players).length;
       var a=answeredCount(m.questionId);
-      var head=document.querySelector('.panel .small');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total+' · '+a+' of '+n+' answered';
+      /* The answered count is gone on purpose. This page's copy of the room can
+         lag a question behind, and a number on screen that says "0 of 2" while
+         both students have answered is worse than no number at all. The question
+         number and the roster stay; the counts that matter are on the reveal,
+         which reads the room from the server. */
+      var head=document.querySelector('.panel .small');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total;
       /* The stream can miss an answer event and then never correct itself, which
          left this line reading "0 of 2 answered" for a whole question while both
          students had answered. While a question is open, take the room from the
