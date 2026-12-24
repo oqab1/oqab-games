@@ -578,9 +578,10 @@ button:disabled{opacity:.5}
   }
   function pwChips(m){
     var r=myPw();var out='';
-    if(r&&r.use&&m&&r.use.qid===m.questionId){
-      if(r.use.id==='x2')out+='<div class="pwchip">2X - this question is worth double</div>';
-      if(r.use.id==='tf')out+='<div class="pwchip">Time Freeze - 10 extra seconds</div>';
+    var u=(r&&r.used&&m)?r.used[m.questionId]:null;
+    if(u){
+      if(u.id==='x2')out+='<div class="pwchip">2X - this question is worth double</div>';
+      if(u.id==='tf')out+='<div class="pwchip">Time Freeze - 10 extra seconds</div>';
     }
     if(m&&m.pp&&typeof m.pp.at==='number'&&(typeof m.pp.q!=='number'||m.qIndex<=m.pp.q+1))out+='<div class="pwchip pp">Power Play - your next correct answer is +50%</div>';
     return out;
@@ -734,7 +735,7 @@ button:disabled{opacity:.5}
     /* The board is the authority; this is only the number on this student's own
        screen, so it has to apply the same power-ups or the two disagree. */
     var r=myPw();
-    if(r&&r.use&&r.use.qid===m.questionId&&r.use.id==='x2')gain*=2;
+    if(r&&r.used&&r.used[m.questionId]&&r.used[m.questionId].id==='x2')gain*=2;
     if(m.pp&&typeof m.pp.at==='number'){var w=(mine&&typeof mine.answeredAt==='number')?mine.answeredAt:0;if(w>=m.pp.at)gain=Math.round(gain*1.5);}
     return gain;
   }
