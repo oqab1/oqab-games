@@ -1498,7 +1498,11 @@ td.num,th.num{text-align:right}
       '<button class="ghost" id="export">Export results (CSV)</button>'+
       '<button class="warn" id="close">Close the room</button></div>'+
       '<p class="small" style="margin-top:.8rem">Closing ends the room for everyone. The room record stays in the database and is cleared separately; nothing is kept on the site.</p></div>';
-    document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
+    /* Play again opens a new room with the same quiz. It used to drop the host
+       on the picker, where a quiz that arrived through a Live button does not
+       exist, so the teacher could not restart the quiz they had just played.
+       Proved on the 5:10 build and kept. */
+    document.getElementById('again').onclick=function(){var qz=state.quiz;try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};if(qz&&qz.qs&&qz.qs.length){openRoom(qz);}else{screenPick();}};
     var ex=document.getElementById('export');if(ex)ex.onclick=exportResults;
     document.getElementById('close').onclick=function(){closeRoom();};
   }
@@ -1621,7 +1625,11 @@ td.num,th.num{text-align:right}
       '<div style="margin-top:1rem"><button class="go" id="again">Play again (new room)</button>'+
       '<button class="ghost" id="export">Export results (CSV)</button>'+
       '<button class="warn" id="close">Close the room</button></div></div>';
-    document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
+    /* Play again opens a new room with the same quiz. It used to drop the host
+       on the picker, where a quiz that arrived through a Live button does not
+       exist, so the teacher could not restart the quiz they had just played.
+       Proved on the 5:10 build and kept. */
+    document.getElementById('again').onclick=function(){var qz=state.quiz;try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};if(qz&&qz.qs&&qz.qs.length){openRoom(qz);}else{screenPick();}};
     var ex2=document.getElementById('export');if(ex2)ex2.onclick=exportResults;
     document.getElementById('close').onclick=function(){closeRoom();};
   }
