@@ -670,6 +670,7 @@ td.num,th.num{text-align:right}
   function attachStream(){
     try{if(state.relay&&state.relay.attach)state.relay.attach()}catch(e){}
     watchLobbyStream();
+    watchdog();
   }
   /* The lobby keeps an eye on its own connection. Three things can go wrong and
      all three must be visible to the teacher: the stream never opened, it opened
