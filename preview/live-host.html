@@ -1128,6 +1128,12 @@ td.num,th.num{text-align:right}
     app.innerHTML='<div class="panel">'+bar(counter(m))+
       '<div class="q">'+esc(q.text)+'</div><div class="bar"><div id="pb"></div></div>'+
       '<div class="opts">'+q.options.map(function(o,i){return '<div class="opt"><i style="background:'+['#f5513e','#1a8fd6','#2fb36a','#f2a900'][i]+'">'+'ABCD'[i]+'</i><span>'+esc(o)+'</span></div>';}).join('')+'</div>'+
+      /* Who has answered this question, by name. A count alone froze on this
+         screen and told the teacher nothing about who was missing; this line
+         reads the room's answers for the question on screen and marks each
+         student. The count and the marks come from the same read, so they can
+         never disagree with each other. */
+      '<div class="players" id="qroster" data-testid="qroster" style="align-items:center"></div>'+
       '<div style="margin-top:1rem"><button class="go" id="reveal">Show the answer now</button>'+
       '<button class="ghost" id="pause">'+(m.pausedAt?'Resume':'Pause')+'</button>'+
       '<button class="ghost" id="add10">+10 seconds</button>'+
@@ -1138,6 +1144,8 @@ td.num,th.num{text-align:right}
     arm(document.getElementById('add10'),addTenSeconds);
     arm(document.getElementById('pwpp'),powerPlay);
     arm(document.getElementById('pwgl'),glitchNow);
+    state.qSig=null;
+    drawAnsweredRoster(m);
     clearInterval(state.tick);
     var T=(m.limit||LIMIT_DEFAULT)*1000;
     state.tick=setInterval(function(){
@@ -1147,6 +1155,12 @@ td.num,th.num{text-align:right}
       var pb=document.getElementById('pb');if(pb)pb.style.width=Math.max(0,Math.min(100,left/T*100))+'%';
       var players=getPath(state.room,'public/players')||{};var n=Object.keys(players).length;
       var a=answeredCount(m.questionId);
+      /* The roster redraws only when the room actually changed - the answers
+         for this question or the players in it - so this costs nothing on a
+         phone between answers. The three-second read below is what refreshes
+         state.room; nothing here reads the server itself. */
+      var _sigQ=m.questionId+'|'+a+'|'+n;
+      if(state.qSig!==_sigQ){state.qSig=_sigQ;drawAnsweredRoster(m);}
       /* The answered count is gone on purpose. This page's copy of the room can
          lag a question behind, and a number on screen that says "0 of 2" while
          both students have answered is worse than no number at all. The question
@@ -1334,6 +1348,28 @@ td.num,th.num{text-align:right}
     return getPath(state.room,'answers/'+qid)||{};
   }
   function answeredCount(qid){return Object.keys(answersFor(qid)).length}
+  /* One chip per student for the question on screen: a tick when their answer is
+     in the room, a dot when it is not, and the count in front of them. */
+  function drawAnsweredRoster(m){
+    var el=document.getElementById('qroster');
+    if(!el||!m||!m.questionId)return;
+    var players=getPath(state.room,'public/players')||{};
+    var ans=answersFor(m.questionId)||{};
+    var dn=uniqueNames(players);
+    var pids=Object.keys(players).sort(function(a,b){
+      var ja=(getPath(state.room||{},'presence/'+a+'/joinedAt')||(players[a]&&players[a].joinedAt))||0,
+          jb=(getPath(state.room||{},'presence/'+b+'/joinedAt')||(players[b]&&players[b].joinedAt))||0;
+      if(ja!==jb)return ja-jb;
+      return a<b?-1:a>b?1:0;
+    });
+    var got=0;
+    var chips=pids.map(function(pid){
+      var has=!!ans[pid];if(has)got++;
+      var nm=dn[pid]||(players[pid]&&players[pid].name)||'?';
+      return '<span class="who" data-answered="'+(has?'1':'0')+'" style="display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .6rem;border-radius:999px;font-weight:700;background:'+(has?'#1f7a4d':'#39404a')+';color:#fff">'+(has?'&#10003;':'&#183;')+' '+esc(nm)+'</span>';
+    }).join('');
+    el.innerHTML='<span class="small" data-testid="qroster-count" style="font-weight:700">'+got+' of '+pids.length+' answered</span>'+(chips||'<span class="small">Nobody is in the room.</span>');
+  }
   /* The correct option for a question, from the host-only key node. Written per
      question id, so it survives a resume and can never be read by a player. */
   function correctFor(qid){
