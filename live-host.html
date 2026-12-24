@@ -1149,26 +1149,36 @@ td.num,th.num{text-align:right}
     /* A reveal belongs to one question only. If the room has moved on, drop it. */
     if(!q||!state.questionId||m.questionId!==state.questionId){state.busy=false;return}
     var qi=state.qIndex;
-    var correct=state.answersKey[qi];
+    /* This page's quiz, when it has one. A cold page that resumed mid-question
+       may not have loaded the catalog yet, so nothing here may assume it. */
+    var qq=((state.quiz&&state.quiz.qs&&state.quiz.qs[qi])||{});
+    /* The answer and the explanation come from the quiz, and from the room's own
+       host-only key node when the quiz is not here: correctFor reads the key that
+       was written with the question, so a reveal is possible on any page that can
+       host the room. This used to throw on a cold resume, and a throw left the
+       page busy for ever with the question frozen on screen. */
+    var correct=(typeof state.answersKey[qi]==='number')?state.answersKey[qi]:correctFor(m.questionId);
+    var why=qq.w||'';
     var counts=q.options.map(function(){return 0});
     var players=getPath(state.room,'public/players')||{};
     var ans=answersFor(m.questionId);
     Object.keys(ans).forEach(function(k){var ci=answerIndex(m.qIndex,ans[k]);if(ci>=0&&counts[ci]!=null)counts[ci]++;});
-    var board=computeBoard(correct);
+    var board;
+    try{board=computeBoard(correct)}catch(e){board=[]}
     /* Phase, answer and explanation go in one write, tagged with the question id. */
     state.rev=(state.rev||0)+1;
     var answered=answeredCount(m.questionId);
     /* revealAt is the instant the answer went up. Every screen measures the hold
        from it, so a slow phone and this laptop agree and nothing depends on a
        timer that a background tab may have throttled. */
-    var meta=Object.assign({},m,{phase:'reveal',correct:correct,why:(state.quiz.qs[qi]||{}).w||'',revision:state.rev,counts:counts,answeredCount:answered,playerCount:Object.keys(players).length,revealAt:Date.now()-(state.clockOffset||0)});
+    var meta=Object.assign({},m,{phase:'reveal',correct:correct,why:why,revision:state.rev,counts:counts,answeredCount:answered,playerCount:Object.keys(players).length,revealAt:Date.now()-(state.clockOffset||0)});
     state.lastBoard=board;state.lastCounts=counts;state.lastCorrect=correct;
     save(LR.path.meta,meta);
     save(LR.path.board,publicBoard(board));
     /* The reveal record, keyed to the question it belongs to: a reveal for any
        other question is refused by the rules, so a late write cannot land on
        the next question's screen. */
-    save(LR.path.reveal(m.questionId),LR.reveal(correct,(state.quiz.qs[qi]||{}).w||''));
+    save(LR.path.reveal(m.questionId),LR.reveal(correct,why));
     state.busy=false;
     screenReveal(correct,counts,board);
     startHold();
@@ -1195,7 +1205,7 @@ td.num,th.num{text-align:right}
   }
   function screenReveal(correct,counts,board){
     state.phase='reveal';
-    var m=getPath(state.room,'public/meta')||{};var q=m.q;
+    var m=getPath(state.room,'public/meta')||{};var q=m.q||{options:[]};
     app.innerHTML='<div class="panel">'+bar(counter(m))+
       '<div class="q">'+esc(q.text)+'</div>'+
       '<div class="opts">'+q.options.map(function(o,i){
