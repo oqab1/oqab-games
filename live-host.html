@@ -1143,19 +1143,19 @@ td.num,th.num{text-align:right}
     if(m.phase!=='question'&&m.phase!=='reveal')return;
     state.rev=(state.rev||0)+1;
     if(m.pausedAt){
-      var pausedMs=Math.max(0,Date.now()-(state.clockOffset||0)-m.pausedAt);
+      var pausedMs=Math.max(0,Date.now()-m.pausedAt);
       if(m.phase==='reveal'){
         /* The hold resumes with the time it had left, not from the top. */
         if(typeof m.revealAt==='number')m.revealAt=m.revealAt+pausedMs;
       }else{
-        var opened=(typeof m.openedAt==='number')?m.openedAt:m.qStart;
+        var opened=(typeof m.qStart==='number')?m.qStart:((typeof m.openedAt==='number')?m.openedAt:Date.now());
         m.openedAt=opened+pausedMs;
         m.qStart=opened+pausedMs;
       }
       m.pausedAt=null;
       m.pausedMs=pausedMs;
     }else{
-      m.pausedAt=Date.now()-(state.clockOffset||0);
+      m.pausedAt=Date.now();
     }
     m.revision=state.rev;
     save(LR.path.meta,m);

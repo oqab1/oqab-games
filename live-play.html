@@ -716,6 +716,7 @@ button:disabled{opacity:.5}
     clearInterval(tick);
     var total=(m.limit||20)*1000;
     function leftNow(){
+      if(typeof m.qStart!=='number')return total;
       var until=(typeof m.pausedAt==='number'&&m.pausedAt>0)?m.pausedAt:Date.now();
       return Math.max(0,total-(until-m.qStart));
     }
