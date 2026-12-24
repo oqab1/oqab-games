@@ -182,7 +182,7 @@ td.num,th.num{text-align:right}
   var app=document.getElementById('app');
   var P_DEFAULT=15, LIMIT_DEFAULT=20, BONUS_CAP_RATIO=0.9, HOLD_DEFAULT=5;
   var ALPHA='BCDFGHJKLMNPQRSTVWXYZ';
-  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null};
+  var state={quiz:null,code:null,relay:null,room:{},answersKey:[],qIndex:-1,questionId:null,tick:null,phase:'pick',busy:false,runId:null,rev:0,resuming:false,clockOffset:0,limit:LIMIT_DEFAULT,points:P_DEFAULT,bonus:false,settingsNote:'',hold:HOLD_DEFAULT*1000,holdTick:null,lastBoard:null,lastCounts:null,lastCorrect:null,pw:{},pp:null,glitch:null,pwLoaded:false};
 
   function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
   function setPath(o,p,v){var k=p.split('/').filter(Boolean),t=o;for(var i=0;i<k.length-1;i++){t[k[i]]=t[k[i]]||{};t=t[k[i]]}t[k[k.length-1]]=v}
@@ -752,6 +752,12 @@ td.num,th.num{text-align:right}
       /* Every host write is activity. The server stamps it, so the three-hour
          idle expiry cannot be dodged or faked by a client clock. */
       value.activityAt={'.sv':'timestamp'};
+      /* Power-ups ride inside meta. The room's rules allow no new node, and
+         meta is rewritten whole on every host write, so this state has to be
+         part of the same object or the next write would wipe it. */
+      value.pw=state.pw||{};
+      if(state.pp)value.pp=state.pp;else delete value.pp;
+      if(state.glitch)value.glitch=state.glitch;else delete value.glitch;
     }
     var pr=state.relay.put(path,value);
     if(!pr||!pr.then)return true;
@@ -1048,6 +1054,9 @@ td.num,th.num{text-align:right}
          player page scores exactly the way the board does. */
       bonus:state.bonus?1:0,
       limit:state.limit,points:state.points,correct:null,why:null,hold:state.hold};
+    /* A power-up earned on the last question lands on this one, bound to this
+       question's id so scoring can never drift onto a later question. */
+    try{pwBind(meta)}catch(e){}
     save(LR.path.meta,meta);
     /* The key - the correct option and the explanation - lives in its own
        host-only node. The room can read neither until the reveal writes them,
@@ -1082,10 +1091,14 @@ td.num,th.num{text-align:right}
       '<div class="opts">'+q.options.map(function(o,i){return '<div class="opt"><i style="background:'+['#f5513e','#1a8fd6','#2fb36a','#f2a900'][i]+'">'+'ABCD'[i]+'</i><span>'+esc(o)+'</span></div>';}).join('')+'</div>'+
       '<div style="margin-top:1rem"><button class="go" id="reveal">Show the answer now</button>'+
       '<button class="ghost" id="pause">'+(m.pausedAt?'Resume':'Pause')+'</button>'+
-      '<button class="ghost" id="add10">+10 seconds</button></div></div>';
+      '<button class="ghost" id="add10">+10 seconds</button>'+
+      '<button class="ghost" id="pwpp"'+(state.pp?' disabled':'')+'>Power Play'+(state.pp?' (played)':'')+'</button>'+
+      '<button class="ghost" id="pwgl">Glitch</button></div></div>';
     arm(document.getElementById('reveal'),reveal);
     arm(document.getElementById('pause'),togglePause);
     arm(document.getElementById('add10'),addTenSeconds);
+    arm(document.getElementById('pwpp'),powerPlay);
+    arm(document.getElementById('pwgl'),glitchNow);
     clearInterval(state.tick);
     var T=(m.limit||LIMIT_DEFAULT)*1000;
     state.tick=setInterval(function(){
@@ -1171,6 +1184,7 @@ td.num,th.num{text-align:right}
     /* revealAt is the instant the answer went up. Every screen measures the hold
        from it, so a slow phone and this laptop agree and nothing depends on a
        timer that a background tab may have throttled. */
+    try{pwAward(m,correct)}catch(e){}
     var meta=Object.assign({},m,{phase:'reveal',correct:correct,why:why,revision:state.rev,counts:counts,answeredCount:answered,playerCount:Object.keys(players).length,revealAt:Date.now()-(state.clockOffset||0)});
     state.lastBoard=board;state.lastCounts=counts;state.lastCorrect=correct;
     save(LR.path.meta,meta);
@@ -1266,6 +1280,76 @@ td.num,th.num{text-align:right}
         (time?'<td class="num">'+(r.avg===Number.MAX_SAFE_INTEGER?'-':(r.avg/1000).toFixed(1)+'s')+'</td>':'')+'</tr>'}).join('')+
       '</tbody></table>'+(withRank?'<p class="small">Correct answers decide the order. Points separate students on the same number correct, and average time separates them when the points are level too.</p>':'');
   }
+  /* ---- power-ups ---------------------------------------------------------
+     One per student, earned only by a correct answer, never on two questions in
+     a row, capped per game, and nothing is shown before it is earned. The state
+     lives inside meta because the room's rules allow no new node; a held
+     power-up is bound to the question it will act on the moment that question
+     opens, so scoring can never drift onto a later one. */
+  var PW_MAX=6, PW_POOL=['x2','tf'];
+  var PW_NAME={x2:'2X',tf:'Time Freeze'};
+  function pwRec(pid){
+    var r=(state.pw||{})[pid];
+    if(!r){r={count:0,lastQ:-9,pending:null,use:null,award:null,forQ:null};state.pw[pid]=r}
+    return r;
+  }
+  function pwAward(m,correct){
+    if(typeof correct!=='number')return;
+    var players=getPath(state.room,'public/players')||{};
+    var ans=answersFor(m.questionId);
+    var qi=(typeof m.qIndex==='number')?m.qIndex:state.qIndex;
+    Object.keys(players).forEach(function(pid){
+      var r=pwRec(pid);
+      if(r.pending)return;                 /* one at a time */
+      if(r.count>=PW_MAX)return;           /* about six in a game */
+      if(r.lastQ===qi-1)return;            /* never two questions in a row */
+      var a=ans[pid];if(!a)return;
+      var ci=answerIndex(qi,a);
+      if(ci!==correct)return;              /* only after a correct answer */
+      var id=PW_POOL[Math.floor(Math.random()*PW_POOL.length)];
+      r.pending=id;
+      r.count=(r.count||0)+1;
+      r.lastQ=qi;
+      r.forQ=qi+1;
+      r.award={id:id,q:qi,at:Date.now()};
+    });
+  }
+  function pwBind(meta){
+    var qi=meta.qIndex,qid=meta.questionId,tf=0;
+    /* Power Play is one question's chance plus the next: a student who missed
+       it does not carry it for the rest of the game. */
+    if(state.pp&&typeof state.pp.q==='number'&&qi>state.pp.q+1)state.pp=null;
+    Object.keys(state.pw||{}).forEach(function(pid){
+      var r=state.pw[pid];
+      if(!r||!r.pending||r.forQ!==qi)return;
+      r.use={id:r.pending,qid:qid,q:qi};
+      r.pending=null;
+      if(r.use.id==='tf')tf++;
+    });
+    /* Time Freeze adds ten seconds to the question itself. The answer is
+       published the moment the window closes, so a per-student extension would
+       hand that student the answer while they could still tap; the extra time
+       is the question's, and the room gets it together. */
+    if(tf){
+      meta.limit=(meta.limit||state.limit)+10;
+      meta.closesAt=(meta.qStart||Date.now())+meta.limit*1000;
+      meta.tf=tf;
+    }
+  }
+  function powerPlay(){
+    if(state.pp)return;
+    var m=getPath(state.room,'public/meta')||{};
+    if(m.phase!=='question')return;
+    state.pp={at:Date.now(),q:state.qIndex,by:'host'};
+    save(LR.path.meta,Object.assign({},m,{}));
+    screenQuestion(m);
+  }
+  function glitchNow(){
+    var m=getPath(state.room,'public/meta')||{};
+    if(m.phase!=='question')return;
+    state.glitch={at:Date.now(),ms:10000};
+    save(LR.path.meta,Object.assign({},m,{}));
+  }
   function computeBoard(correctOverride){
     var m=getPath(state.room,'public/meta')||{};var P=m.points||P_DEFAULT;var T=(m.limit||LIMIT_DEFAULT)*1000;
     /* The room's own setting wins, so a resumed room keeps the rule it started with. */
@@ -1276,6 +1360,7 @@ td.num,th.num{text-align:right}
        asks the host-only key node which option was right. Nothing here depends
        on the question still being on screen. */
     var allAnswers=getPath(state.room,'answers')||{};
+    var ppDone={};
     var rows=Object.keys(players).map(function(pid){
       var p=players[pid]||{};var correct=0,bonus=0,tsum=0;
       Object.keys(allAnswers).forEach(function(qid){
@@ -1284,7 +1369,18 @@ td.num,th.num{text-align:right}
         if(typeof kk!=='number')return;
         var ci=answerIndex(state.questionId===qid?state.qIndex:0,a);
         var el=(a&&typeof a.at==='number')?a.at:((a&&typeof a.ms==='number')?a.ms:0);
-        if(ci===kk){correct++;var ms=Math.min(Math.max(0,el||0),T);tsum+=ms;if(bonusOn)bonus+=Math.round(0.5*P*(1-ms/T));}
+        if(ci===kk){
+          correct++;var ms=Math.min(Math.max(0,el||0),T);tsum+=ms;
+          var gain=P;if(bonusOn)gain+=Math.round(0.5*P*(1-ms/T));
+          /* 2X: the one question it was bound to is worth double to that student. */
+          var _rec=(state.pw||{})[pid];
+          if(_rec&&_rec.use&&_rec.use.qid===qid&&_rec.use.id==='x2')gain*=2;
+          /* Power Play: every student's first correct answer after the host
+             played it is worth half again as much. */
+          var _when=(a&&typeof a.answeredAt==='number')?a.answeredAt:el;
+          if(state.pp&&!ppDone[pid]&&_when>=(state.pp.at||0)){gain=Math.round(gain*1.5);ppDone[pid]=1;}
+          bonus+=gain-P;
+        }
       });
       var score=correct*P+bonus;
       return {pid:pid,name:dn[pid]||p.name||'?',correct:correct,score:score,avg:correct?tsum/correct:Number.MAX_SAFE_INTEGER};
@@ -1360,6 +1456,17 @@ td.num,th.num{text-align:right}
   }
   function onRoom(r){
     state.room=r||{};
+    /* The power-up state lives in meta, so a resumed page (or a second one)
+       takes it from the room once, rather than starting empty. After that this
+       page is the writer: a stream snapshot that is a moment behind must not
+       put an award back to what it was before the reveal. */
+    var _pwm=getPath(r||{},'public/meta')||{};
+    if(!state.pwLoaded&&_pwm&&_pwm.phase){
+      state.pw=_pwm.pw||{};
+      state.pp=_pwm.pp||null;
+      state.glitch=_pwm.glitch||null;
+      state.pwLoaded=true;
+    }
     if(state.streamNote){state.streamNote='';if(state.phase==='lobby')setTimeout(screenLobby,0);}
     /* The room state lives at public/meta. Reading r.meta here meant the host
        never saw a phase change from its own stream, so the question screen was
