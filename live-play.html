@@ -164,8 +164,8 @@ button:disabled{opacity:.5}
   var params=new URLSearchParams(location.search);
   var LS_CODE='oqlive.code', LS_NAME='oqlive.name', LS_PID='oqlive.pid', LS_JOIN='oqlive.joined';
   var myJoined=0; try{myJoined=parseInt(localStorage.getItem(LS_JOIN)||'0',10)||0}catch(e){}
-  var code=(params.get('code')||localStorage.getItem(LS_CODE)||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6);
-  var name=localStorage.getItem(LS_NAME)||'';
+  var code=''; try{code=(params.get('code')||localStorage.getItem(LS_CODE)||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)}catch(e){try{code=(params.get('code')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)}catch(e2){code=''}}
+  var name=''; try{name=localStorage.getItem(LS_NAME)||''}catch(e){name=''}
   var pid=null;   /* set from the silent sign-in: a student owns the entry carrying their id */
   var room=null, relay=null, joined=false, tick=null, sentQ=-1, shownQid=null, repaired=0;
   var DEBUG=/[?&]debug=1/.test(location.search);
