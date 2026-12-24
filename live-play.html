@@ -126,7 +126,7 @@ button:disabled{opacity:.5}
        reach that cap. A refusal is not a dead end: wait and try again, and keep
        trying while the student watches, because the room is the lesson. */
     function startWithRetry(tries){
-      var waits=[0,2500,6000,12000];
+      var waits=[0,2500,4000];   /* about 8 seconds in total: a stalled connection gets an answer, not silence */
       tries=tries||0;
       return start().catch(function(e){
         var busy=/TOO_MANY_ATTEMPTS|QUOTA|429/i.test(String(e&&(e.code||e.message)));
@@ -717,6 +717,10 @@ button:disabled{opacity:.5}
     if(!name){screenName();return}
     /* join time is the one place a stale page is stopped: it refreshes first,
        with the code and name kept, then joins on the current build. */
+    /* Show the player page's own progress straight away, so the last thing a
+       student sees while the sign-in runs is this page saying Joining, not the
+       previous page's frozen label. */
+    try{screenJoining()}catch(e){}
     if(!joined){ ensureFresh(function(){ joinOnFreshBuild(); }); return; }
     joinOnFreshBuild();
   }
@@ -747,7 +751,16 @@ button:disabled{opacity:.5}
        for presence/ is in place. */
     var pr=relay.patch?relay.patch(LR.path.player(pid),rec):relay.put(LR.path.player(pid),rec);
     if(pr&&pr.then){
+      /* A write that never settles leaves the student on "Joining ..." for ever -
+         a VPN or a filtering proxy makes the socket hang rather than fail. Stop
+         waiting after ten seconds and say so, with a Try again that re-attempts. */
+      var joinSettled=false;
+      var joinWatch=setTimeout(function(){
+        if(joinSettled)return;joinSettled=true;
+        try{screenJoinFailed('The join did not go through - the connection stalled. Check your connection and tap Try again.')}catch(e){}
+      },10000);
       pr.then(function(res){
+        joinSettled=true;clearTimeout(joinWatch);
         /* now that the join has landed, write presence beside the room */
         if(res&&res.ok!==false&&relay.put){
           try{ var pp=relay.put(LR.path.presence(pid),presRec); if(pp&&pp.then)pp.catch(function(){}); }catch(e){}
@@ -785,6 +798,7 @@ button:disabled{opacity:.5}
           relay.snapshot().then(function(){render()},function(){render()});
         }else{render()}
       }).catch(function(e){
+        joinSettled=true;clearTimeout(joinWatch);
         /* A refused join is not a network failure, and must not be described as
            one: the student cannot fix a refusal by checking their wifi. */
         if(isRefusal(e)){screenRefused();return}
@@ -1083,8 +1097,8 @@ var have=getPath(room||{},'answers/'+m.questionId+'/'+pid);if(have){render();ret
     try{window.__authErr={code:(e&&e.code)||'',msg:(e&&e.message)||String(e)}}catch(x){}
     var busy=(e&&(e.code==='busy'||/TOO_MANY|QUOTA|429|busy/i.test(String(e.code||e.message||''))));
     if(busy){screenAuthBusy();return}
-    app.innerHTML='<div class="panel wait"><div class="big">This page could not reach the quiz</div>'+
-      '<p>Check the connection on this device, then try again.</p>'+
+    app.innerHTML='<div class="panel wait"><div class="big">We could not connect to the quiz</div>'+
+      '<p>Check your connection and tap Try again.</p>'+
       '<button class="go" id="authretry">Try again</button></div>';
     var r=document.getElementById('authretry');
     if(r)r.onclick=function(){r.disabled=true;r.textContent='Trying…';oqAuth.retry().then(boot).catch(function(){location.reload()})};
