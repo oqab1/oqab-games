@@ -1166,7 +1166,9 @@ td.num,th.num{text-align:right}
          both students have answered is worse than no number at all. The question
          number and the roster stay; the counts that matter are on the reveal,
          which reads the room from the server. */
-      var head=document.querySelector('.panel .small');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total;
+      /* The header strip, not the first .small in the panel: that selector used
+         to miss this element entirely and now would land on the roster count. */
+      var head=document.querySelector('.panel .qbar .qmeta');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total;
       /* The stream can miss an answer event and then never correct itself, which
          left this line reading "0 of 2 answered" for a whole question while both
          students had answered. While a question is open, take the room from the
@@ -1368,7 +1370,7 @@ td.num,th.num{text-align:right}
       var nm=dn[pid]||(players[pid]&&players[pid].name)||'?';
       return '<span class="who" data-answered="'+(has?'1':'0')+'" style="display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .6rem;border-radius:999px;font-weight:700;background:'+(has?'#1f7a4d':'#39404a')+';color:#fff">'+(has?'&#10003;':'&#183;')+' '+esc(nm)+'</span>';
     }).join('');
-    el.innerHTML='<span class="small" data-testid="qroster-count" style="font-weight:700">'+got+' of '+pids.length+' answered</span>'+(chips||'<span class="small">Nobody is in the room.</span>');
+    el.innerHTML='<span class="qcount" data-testid="qroster-count" style="font-weight:700">'+got+' of '+pids.length+' answered</span>'+(chips||'<span class="small">Nobody is in the room.</span>');
   }
   /* The correct option for a question, from the host-only key node. Written per
      question id, so it survives a resume and can never be read by a player. */
