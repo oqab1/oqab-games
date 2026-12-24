@@ -946,7 +946,7 @@ td.num,th.num{text-align:right}
     /* No kick control is rendered, so nothing is wired for one. */
     document.getElementById('start').onclick=function(){startGame();};
     var lc=document.getElementById('lobbyclose');
-    if(lc)lc.onclick=function(){closeRoom();};
+    if(lc)lc.onclick=function(){confirmEnd('close',closeRoom);};
     /* one control ends the room; the duplicate Close room button that did the same
        thing was removed so the screen says it once. */
   }
@@ -1129,7 +1129,7 @@ td.num,th.num{text-align:right}
       '<div style="margin-top:1rem"><button class="go" id="next">'+(state.qIndex>=state.quiz.qs.length-1?'Show the final board':'Next question')+'</button>'+
       '<button class="warn" id="end">End the game</button></div></div>';
     arm(document.getElementById('next'),nextQuestion);
-    arm(document.getElementById('end'),endGame);
+    arm(document.getElementById('end'),function(){confirmEnd('end',endGame)});
   }
   /* A click aimed at the screen that was just replaced must not fire the button
      that took its place. */
@@ -1235,7 +1235,7 @@ td.num,th.num{text-align:right}
       '<p class="small" style="margin-top:.8rem">Closing ends the room for everyone. The room record stays in the database and is cleared separately; nothing is kept on the site.</p></div>';
     document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
     var ex=document.getElementById('export');if(ex)ex.onclick=exportResults;
-    document.getElementById('close').onclick=function(){closeRoom();};
+    document.getElementById('close').onclick=function(){confirmEnd('close',closeRoom)};
   }
   /* The room server is full. Say how many students are not connected and do not
      pretend the round can go on. */
@@ -1251,6 +1251,25 @@ td.num,th.num{text-align:right}
       var n=Object.keys(pl).length;
       b.textContent='The quiz server is full, so some students are not connected ('+n+' in the room). Do not move to the next question yet.';
     }catch(e){}
+  }
+  /* Ending a room ends it for the whole class and cannot be undone, and the
+     control sits one mis-click away from the buttons a teacher uses all lesson.
+     So it asks first, and the safe answer is the first one. The question is an
+     overlay, not a new screen: the page underneath keeps its timers and its
+     buttons, so "Keep going" costs nothing and loses no place. Nothing else on
+     the page asks - a confirm on ordinary controls is only friction. */
+  function confirmEnd(what,fn){
+    if(document.getElementById('endconfirm'))return;
+    var ov=document.createElement('div');
+    ov.id='endconfirm';
+    ov.style.cssText='position:fixed;inset:0;background:rgba(20,20,20,.55);display:flex;align-items:center;justify-content:center;z-index:200;padding:1rem';
+    ov.innerHTML='<div class="panel" style="max-width:26rem"><h1>'+(what==='close'?'Close the room?':'End the game?')+'</h1>'+
+      '<p>This ends the room for every student in it. The code stops working and the room cannot be reopened - you would start a new room with a new code.</p>'+
+      '<div style="margin-top:1rem"><button class="go" id="keepgoing">Keep going</button> '+
+      '<button class="warn" id="reallyend">Yes, end it</button></div></div>';
+    document.body.appendChild(ov);
+    document.getElementById('keepgoing').onclick=function(){try{ov.remove()}catch(e){}};
+    document.getElementById('reallyend').onclick=function(){try{ov.remove()}catch(e){}fn()};
   }
   function closeRoom(){
     clearInterval(state.tick);
@@ -1318,7 +1337,7 @@ td.num,th.num{text-align:right}
       '<button class="warn" id="close">Close the room</button></div></div>';
     document.getElementById('again').onclick=function(){try{state.relay.remove()}catch(e){}try{if(state.relay.close)state.relay.close()}catch(e){}state.relay=null;state.room={};screenPick();};
     var ex2=document.getElementById('export');if(ex2)ex2.onclick=exportResults;
-    document.getElementById('close').onclick=function(){closeRoom();};
+    document.getElementById('close').onclick=function(){confirmEnd('close',closeRoom)};
   }
   /* Leaving the page ends the room too. keepalive lets the delete finish after
      the page is gone; if the browser kills it anyway, the room expires and the
