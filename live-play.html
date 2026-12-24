@@ -572,7 +572,11 @@ button:disabled{opacity:.5}
     q.options.forEach(function(o,i){
       h+='<button class="opt" data-i="'+i+'"><i style="background:'+['#f5513e','#1a8fd6','#2fb36a','#f2a900'][i]+'">'+'ABCD'[i]+'</i><span>'+esc(o)+'</span></button>';
     });
-    h+='</div>';
+    /* Present but hidden until the tap: the picked state is drawn from the tap
+       itself, not from the server echo, which is a round trip behind. */
+    h+='<div class="big ok" id="locked" style="font-size:1.2rem;display:none">Locked in</div>'+
+      '<p class="small" id="lockednote" style="text-align:center;display:none">Wait for the answer.</p>'+
+      '</div>';
     app.innerHTML=h;
     Array.prototype.forEach.call(document.querySelectorAll('.opt'),function(b){
       b.onclick=function(){answer(parseInt(b.getAttribute('data-i'),10));};
@@ -927,13 +931,36 @@ button:disabled{opacity:.5}
       '<button class="go" id="retry">Try again</button></div>';
     var b=document.getElementById('retry');if(b)b.onclick=function(){join();};
   }
+  /* The picked option is drawn synchronously, in the click handler, before any
+     write goes out. screenAnswered draws the same thing once the room echoes the
+     answer back; this is what the student sees during that round trip, so a slow
+     connection can never look like a tap that did nothing. */
+  function lockIn(choice){
+    Array.prototype.forEach.call(document.querySelectorAll('.opt'),function(b,i){
+      b.disabled=true;
+      if(i===choice){b.classList.add('picked');b.style.opacity='1'}
+      b.setAttribute('aria-disabled','true');
+    });
+    var l=document.getElementById('locked'); if(l)l.style.display='block';
+    var n=document.getElementById('lockednote'); if(n)n.style.display='block';
+  }
+  function unlockOptions(){
+    Array.prototype.forEach.call(document.querySelectorAll('.opt'),function(b){
+      b.disabled=false;b.classList.remove('picked');b.style.opacity='';b.removeAttribute('aria-disabled');
+    });
+    var l=document.getElementById('locked'); if(l)l.style.display='none';
+    var n=document.getElementById('lockednote'); if(n)n.style.display='none';
+  }
   function answer(choice){
     if(!room||!getPath(room,'public/meta')||getPath(room,'public/meta').phase!=='question')return;
     var m=getPath(room,'public/meta');
     /* Only answer the question this page is actually showing: the question id
        arrives in the same write as the index, so they can never disagree. */
     if(!m.questionId||m.questionId!==shownQid)return;
-    if(getPath(room,'answers/'+m.questionId+'/'+pid))return;
+    /* Already answered: show that answer. Returning silently made a second tap
+       look like the page had ignored it. */
+    var already=getPath(room,'answers/'+m.questionId+'/'+pid);
+    if(already){ if(m.q)screenAnswered(m.q,answerIndex(m,already)); return; }
     var ms=Date.now()-m.qStart;
     if(ms>((m.limit||20)*1000))return;
     var ids=(m.q&&m.q.optionIds)||null;
@@ -941,13 +968,15 @@ button:disabled{opacity:.5}
     /* The rules want a plain number here, not a server timestamp, and the
        option id is capped at 8 characters: a longer id is written as its letter
        so the answer is never refused for its shape. */
+    /* Instant, before the write: highlight the choice and lock the rest. */
+    lockIn(choice);
     var pr=relay.put(LR.path.answer(m.questionId,pid),LR.answer(oid,ms));
     if(pr&&pr.then){
       pr.then(function(res){ if(res&&res.ok===false){/* One answer per player per question, enforced by the database: a refusal
            usually means this answer already exists, so show it as answered
            rather than asking the student to tap again. */
-var have=getPath(room||{},'answers/'+m.questionId+'/'+pid);if(have){render();return}showAnswerFailed();} })
-        .catch(function(){ showAnswerFailed(); });
+var have=getPath(room||{},'answers/'+m.questionId+'/'+pid);if(have){render();return}unlockOptions();showAnswerFailed();} })
+        .catch(function(){ unlockOptions(); showAnswerFailed(); });
     }
   }
   /* A student already in the room has to be told when the room goes away. The
