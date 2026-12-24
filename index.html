@@ -1481,8 +1481,15 @@ render = function () {
     .replace(/[\u0622\u0623\u0625]/g,'\u0627')
     .replace(/\u0649/g,'\u064A')
     .replace(/\s+/g,' ').trim();}
+  /* One search, not two. The filter pass further down owns which cards are
+     shown and whether the "no match" line is on; this handler only keeps the
+     address in step with the box. The copy that used to live here looked for
+     '.wrap .grid .card', which no longer exists on this page, so it counted
+     zero cards and printed "No set matches that word" under a card that was
+     plainly on screen. */
   function run(input){
-    var q=norm(input.value), cards=[].slice.call(document.querySelectorAll('.wrap .grid .card')), shown=0;
+    if(window.__oqApplyFilters){ window.__oqApplyFilters(); return; }
+    var q=norm(input.value), cards=[].slice.call(document.querySelectorAll('.card')), shown=0;
     cards.forEach(function(c){
       var hit=!q||norm(c.textContent).indexOf(q)>=0;
       c.style.display=hit?'':'none';
@@ -1749,14 +1756,20 @@ document.addEventListener('DOMContentLoaded',function(){
         c.style.display = (hit && !shut) ? '' : 'none';
         if (hit && !shut) shown++;
       });
+      var filtering = !!(q || g || s || l);
       Array.prototype.forEach.call(host.querySelectorAll('.sec,.oq-coll'), function (h) {
         var grp = h.getAttribute('data-oqgrp');
         var any = (groups[grp] || []).some(function (c) { return c.style.display !== 'none'; });
-        h.style.display = (grp === 'Grammar units') ? '' : ((any && s) ? '' : 'none');
+        /* A heading stays when one of its cards is on screen, or when nothing is
+           being filtered at all. It used to need a subject filter, so typing a
+           quiz name hid every heading on the page. */
+        h.style.display = (grp === 'Grammar units') ? '' : ((any || !filtering) ? '' : 'none');
       });
       var none = document.getElementById('oq-search-none');
-      if (none) none.hidden = shown > 0;
+      if (none) none.hidden = !(filtering && shown === 0);
     }
+    /* The search box above calls this so the two passes can never disagree. */
+    window.__oqApplyFilters = apply;
     [gradeSel, subjSel, levelSel].forEach(function (el) {
       if (el && !el.getAttribute('data-oqbound')) {
         el.setAttribute('data-oqbound', '1');
