@@ -760,6 +760,11 @@ td.num,th.num{text-align:right}
           if(q){state.quiz=q;state.answersKey=q.qs.map(function(x){return x.a});}
           state.qIndex=(typeof m.qIndex==='number')?m.qIndex:-1;
           state.rev=m.revision||0;state.runId=m.runId||null;state.resuming=false;
+          /* A resumed room must know which question it is on: the question's
+             own timer refuses to act on any question but the one this page
+             thinks it is showing, and without this a refresh froze the room on
+             that question for ever now that nothing else advances it. */
+          state.questionId=m.questionId||null;
           if(m.phase==='lobby'){state.phase='lobby';screenLobby();}
           else if(m.phase==='question'){state.phase='question';screenQuestion(m);}
           else if(m.phase==='reveal'){renderRevealFromRoom(m);startHold();}
