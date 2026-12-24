@@ -645,7 +645,6 @@ td.num,th.num{text-align:right}
     if(state.watchTimer){clearInterval(state.watchTimer);state.watchTimer=null}
     var misses=0;
     state.watchTimer=setInterval(function(){
-      if(state.phase!=='lobby')return;
       var st=null;try{st=state.relay&&state.relay.status?state.relay.status():null}catch(e){}
       if(!st)return;
       /* A school proxy can buffer or block event-streams while ordinary reads
@@ -658,7 +657,30 @@ td.num,th.num{text-align:right}
       if(streamAlive){misses=0;if(state.streamNote){state.streamNote='';screenLobby()}return}
       var r=null;try{r=state.relay&&state.relay.reload?state.relay.reload():null}catch(e){}
       var settle=function(ok){
-        if(ok){misses=0;if(state.streamNote){state.streamNote='';screenLobby()}return}
+        if(ok){
+          misses=0;
+          if(state.streamNote)state.streamNote='';
+          if(state.phase==='lobby'){
+            /* The read found the room; the roster is drawn from what it found.
+               This used to repaint only when a banner happened to be showing,
+               so a host whose stream had died kept drawing the roster from
+               before the students joined: "Who is in (0)" with a full room. */
+            var pls=getPath(state.room,'public/players')||{};
+            var key=Object.keys(pls).sort().join('|');
+            if(key!==state.rosterSig){state.rosterSig=key;screenLobby();}
+            return;
+          }
+          /* Past the lobby the same fallback matters more: a host laptop that
+             loses its connection must not keep showing question 1 while the
+             room is on question 9. */
+          var mm=getPath(state.room||{},'public/meta')||{};
+          if(mm.phase!==state.phase||mm.qIndex!==state.qIndex||mm.questionId!==state.questionId){
+            state.resuming=true;
+            try{onRoom(state.room)}catch(e){}
+            state.resuming=false;
+          }
+          return;
+        }
         misses++;
         var broken=(st.state==='refused'||st.state==='failed'||st.state==='full'||st.state==='ended');
         if(misses>=2||(broken&&(Date.now()-(st.badSince||Date.now()))>9000))setLobbyNote(st);
@@ -743,6 +765,10 @@ td.num,th.num{text-align:right}
           else if(m.phase==='reveal'){renderRevealFromRoom(m);}
           else if(m.phase==='end'){renderEndFromRoom();}
           else {state.phase='lobby';screenLobby();}
+          /* A resumed room used to draw once and never attach: no stream, and
+             no four-second read behind it. That is how a host came back to a
+             room that never updated again. */
+          attachStream();
         }else if(tries>40){
           clearInterval(wait);state.resuming=false;
           app.innerHTML='<div class="panel"><h1>Room '+esc(code)+'</h1><p class="err">That room is no longer open. Nothing was resumed.</p><div><button class="go" id="back">Back</button></div></div>';
@@ -845,13 +871,13 @@ td.num,th.num{text-align:right}
       if(ja!==jb)return ja-jb;
       return a<b?-1:a>b?1:0;
     });
-    var out=Object.create(null),used=Object.create(null);
+    /* Never a suffix. "You 1" is what a student saw on his own phone, and a
+       number after a name reads as a bug to a teacher. One name per person; a
+       second node with the same name is the same student after a reload, and
+       the roster groups them. */
+    var out=Object.create(null);
     keys.forEach(function(pid){
-      var base=String((players[pid]&&players[pid].name)||'?').trim()||'?';
-      if(!used[base.toLowerCase()]){used[base.toLowerCase()]=1;out[pid]=base;return}
-      var n=2;
-      while(used[(base+' '+n).toLowerCase()])n++;
-      out[pid]=base+' '+n;used[(base+' '+n).toLowerCase()]=1;
+      out[pid]=String((players[pid]&&players[pid].name)||'?').trim()||'?';
     });
     return out;
   }
@@ -873,7 +899,25 @@ td.num,th.num{text-align:right}
     state.phase='lobby';
     var players=getPath(state.room,'public/players')||{};
     var dn=uniqueNames(players);
-    var names=Object.keys(players).map(function(k){return {pid:k,name:dn[k]}});
+    /* One student is one name. A reload makes a new anonymous uid, so the room
+       can hold two nodes for one person; counting both made the host show a
+       ghost and made Start look unreliable. Keep one entry per name: the one
+       with live presence, else the newest join. */
+    var byName=Object.create(null);
+    Object.keys(players).forEach(function(k){
+      var nm=String(dn[k]||(players[k]&&players[k].name)||'?').trim()||'?';
+      var key=nm.toLowerCase();
+      var pres=getPath(state.room||{},'presence/'+k)||{};
+      var seen=pres.seen||(players[k]&&players[k].seen)||0;
+      var joined=pres.joinedAt||(players[k]&&players[k].joinedAt)||0;
+      var cand={pid:k,name:nm,live:!seen?true:((Date.now()-(state.clockOffset||0))-seen<150000),joined:joined};
+      var cur=byName[key];
+      if(!cur||(cand.live&&!cur.live)||(cand.live===cur.live&&cand.joined>(cur.joined||0)))byName[key]=cand;
+    });
+    var names=Object.keys(byName).map(function(k2){return byName[k2]});
+    names.sort(function(a,b){return (a.joined||0)-(b.joined||0)});
+    state.rosterKey=names.map(function(p){return p.name}).join('|');
+    state.rosterSig=Object.keys(players).sort().join('|');
     app.innerHTML='<div class="panel"><h1>'+esc(state.quiz.title)+'</h1>'+
       '<p class="small">Students open <b>'+esc(playerUrl())+'</b> and type the code, or scan this.</p>'+
       '<div class="joinrow"><div><div class="code">'+esc(state.code)+'</div><p class="small" style="text-align:center">room code</p>'+

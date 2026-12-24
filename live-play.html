@@ -165,7 +165,12 @@ button:disabled{opacity:.5}
   var LS_CODE='oqlive.code', LS_NAME='oqlive.name', LS_PID='oqlive.pid', LS_JOIN='oqlive.joined';
   var myJoined=0; try{myJoined=parseInt(localStorage.getItem(LS_JOIN)||'0',10)||0}catch(e){}
   var code=''; try{code=(params.get('code')||localStorage.getItem(LS_CODE)||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)}catch(e){try{code=(params.get('code')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,6)}catch(e2){code=''}}
-  var name=''; try{name=localStorage.getItem(LS_NAME)||''}catch(e){name=''}
+  /* The name rides in the address bar as well as in storage: a device that
+     refuses storage loses it on every reload, and being asked for it twice is
+     the mistake the teacher reported in his own words. The fragment survives a
+     reload and is never sent to a server. */
+  var hashName=''; try{var hm=location.hash.match(/[#&]name=([^&]*)/);if(hm)hashName=decodeURIComponent(hm[1])}catch(e){hashName=''}
+  var name=hashName.slice(0,20); try{name=name||(localStorage.getItem(LS_NAME)||'')}catch(e){name=name||''}
   var pid=null;   /* set from the silent sign-in: a student owns the entry carrying their id */
   var room=null, relay=null, joined=false, tick=null, sentQ=-1, shownQid=null, repaired=0;
   var DEBUG=/[?&]debug=1/.test(location.search);
@@ -515,7 +520,7 @@ button:disabled{opacity:.5}
     document.getElementById('go').onclick=function(){
       var v=(document.getElementById('n').value||'').trim().slice(0,20);
       if(v.length<2){document.getElementById('e').textContent='Type at least two letters.';return}
-      name=v;try{localStorage.setItem(LS_NAME,name)}catch(e){}join();
+      name=v;try{localStorage.setItem(LS_NAME,name)}catch(e){}keepName();join();
     };
   }
   /* The question is still the live one but its time is gone: say so, instead
@@ -549,6 +554,11 @@ button:disabled{opacity:.5}
     app.innerHTML='<div class="panel wait">'+bar(counter(m))+'<div class="big">Time is up</div>'+
       '<p class="small">Question '+((m&&m.qIndex!=null?m.qIndex:0)+1)+' has closed. Stay on this page for the next one.</p>'+
       '<p class="small" style="margin-top:1rem">Room <b>'+esc(code)+'</b> <span class="dots">...</span></p></div>';
+  }
+  /* Put the name in the address bar. replaceState, not a navigation, so the
+     page does not reload and the back button is not given a new entry. */
+  function keepName(){
+    try{history.replaceState(null,'',location.pathname+'?code='+encodeURIComponent(code)+'#name='+encodeURIComponent(name))}catch(e){}
   }
   function screenWait(){
     app.innerHTML='<div class="panel wait">'+bar('')+'<div class="big">You are in</div>'+
@@ -738,6 +748,7 @@ button:disabled{opacity:.5}
     if(joined)return;
     if(!code){screenCode();return}
     if(!name){screenName();return}
+    keepName();
     if(!relay){relay=makeRelay(code,onRoom);}
     var existing=getPath(room||{},'public/players/'+pid);
     /* "You are in" is shown only after the room has actually taken the join. */
