@@ -87,8 +87,17 @@
     <label for="box">Your questions</label>
     <p class="hint"><b>Two kinds of question, and you can mix them in one quiz.</b> Multiple choice: four options, A to D. True/False: two options, True and False. Write <b>(correct)</b> after the right answer, one question then its answers, then a blank line. An explanation is optional.</p>
     <textarea id="box" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="fmt"></textarea>
+    <label for="topic" style="margin-top:.9rem">Topic for the AI prompt</label>
+    <p class="hint">Type your topic, copy the prompt, and send it to ChatGPT. What comes back goes in the box above.</p>
+    <input id="topic" type="text" maxlength="80" placeholder="e.g. Unit 8 vocabulary" autocomplete="off">
+    <div class="bar">
+      <button class="btn btn-dark" type="button" id="copyprompt">Copy the AI prompt</button>
+      <span class="hint" id="promptstate"></span>
+    </div>
+    <details class="fmt"><summary>Show the prompt</summary><pre id="promptpre"></pre></details>
     <div class="bar">
       <button class="btn btn-dark" type="button" id="example">Copy the example</button>
+      <span class="hint" id="examplestate"></span>
       <button class="btn btn-dark" type="button" id="clear">Clear</button>
     </div>
     <pre class="ex" id="fmt">1. The past tense of go is went.
@@ -703,41 +712,98 @@ D. playing</pre>
     if (replacesTyped() && !confirm('Clear the questions in the box? They are not saved anywhere else.')) return;
     $('box').value = ''; showProblems([]); $('success').innerHTML = ''; status('');
   });
-  /* "Copy the example" puts the example on the clipboard, which is what the
-     label says and what the flow needs: it goes to an AI, and what comes back
-     is pasted into the box. It also still fills the box, so the format is
-     visible, and it does the copy before asking about replacing anything. */
-  function copyExample(txt) {
-    var said = function (msg, bad) { status(msg, bad); };
-    var copied = function () { said('Example copied. Paste it into ChatGPT, then paste its answer back into the box.'); };
-    var failed = function () {
-      said('The example is now in the box. Select it and copy it, then send it to ChatGPT.', true);
-      try { $('box').focus(); $('box').select(); } catch (e) {}
+  /* Copying to the clipboard, with the two fallbacks the rest of the site uses:
+     the old execCommand route, and, if the browser refuses both, a message
+     that says so and leaves the text selected so it can be copied by hand. */
+  function copyText(txt, okMsg, failMsg, onFail, where) {
+    var say = function (msg, bad) {
+      var el = where && $(where);
+      if (el) { el.textContent = msg; el.style.color = bad ? '#a63512' : ''; return; }
+      status(msg, bad);
     };
+    var ok = function () { say(okMsg, false); };
+    var bad = function () { say(failMsg, true); if (onFail) { try { onFail(); } catch (e) {} } };
     var legacy = function () {
       try {
         var t = document.createElement('textarea');
         t.value = txt; t.setAttribute('readonly', '');
         t.style.position = 'fixed'; t.style.top = '-1000px'; t.style.opacity = '0';
         document.body.appendChild(t); t.focus(); t.select();
-        var ok = false;
-        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        var done = false;
+        try { done = document.execCommand('copy'); } catch (e) { done = false; }
         t.remove();
-        if (ok) copied(); else failed();
-      } catch (e) { failed(); }
+        if (done) ok(); else bad();
+      } catch (e) { bad(); }
     };
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(copied, legacy);
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(ok, legacy);
       else legacy();
     } catch (e) { legacy(); }
   }
+
+  /* The prompt that goes to an AI. The rules are the ones this site has always
+     used; the format block asks for the shape THIS page reads - numbered
+     questions with (correct) after the right answer - because the older
+     Q:/ANSWER:/WHY: shape is refused by the box. */
+  var AI_PROMPT = 'You are writing a multiple-choice quiz for a Grade 7 English class.\n\n'
+    + 'Topic: {TOPIC}\n\n'
+    + 'Write exactly 30 questions on that topic.\n\n'
+    + 'Rules:\n'
+    + '1. Exactly 30 questions, numbered 1., 2., 3. and so on, in order.\n'
+    + '2. Every question has four options and only one correct answer. A True/False question has two options, True and False.\n'
+    + '3. Nothing may be answered by typing a word: every question must be answerable by choosing one of the options.\n'
+    + '4. Use American spelling, and keep the English simple and clear.\n'
+    + '5. Do not make the correct answer the longest option every time, and vary which letter is correct.\n'
+    + '6. Nothing about romance, and nothing against religion or culture.\n\n'
+    + 'Return only the questions, in exactly this format, with one blank line between questions, and nothing before the first number or after the last option:\n\n'
+    + '1. the question text\n'
+    + 'A. first option\n'
+    + 'B. second option\n'
+    + 'C. third option (correct)\n'
+    + 'D. fourth option\n\n'
+    + 'Write (correct) after the one right answer, and nothing else.';
+  function promptText() {
+    var t = (($('topic') && $('topic').value) || '').trim();
+    return AI_PROMPT.replace('{TOPIC}', t || '[write your topic here]');
+  }
+  function paintPrompt() {
+    var pre = $('promptpre');
+    if (pre) pre.textContent = promptText();
+  }
+  function selectPrompt() {
+    var pre = $('promptpre');
+    if (!pre) return;
+    var det = pre.parentNode;
+    if (det && det.tagName === 'DETAILS') det.open = true;
+    var r = document.createRange(); r.selectNodeContents(pre);
+    var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }
+
+  /* "Copy the example" puts the example on the clipboard, which is what the
+     label says and what the flow needs, and it still fills the box. */
   $('example').addEventListener('click', function () {
     var txt = $('fmt').textContent;
-    copyExample(txt);
+    copyText(txt,
+      'Example copied. Paste it into ChatGPT, then paste its answer back into the box.',
+      'The example is now in the box. Select it and copy it, then send it to ChatGPT.',
+      function () { $('box').focus(); $('box').select(); }, 'examplestate');
     if (replacesTyped() && !confirm('Replace what is in the box with the example? Your questions are not saved anywhere else.')) return;
     $('box').value = txt;
     $('box').focus();
   });
+
+  /* "Copy the AI prompt" is the one the flow actually needs: the student types
+     the topic, copies this, and sends it to an AI. */
+  $('copyprompt').addEventListener('click', function () {
+    var txt = promptText();
+    paintPrompt();
+    copyText(txt,
+      'Prompt copied. Paste it into ChatGPT, then paste its answer back into the box.',
+      'The browser refused to copy. The prompt is open below: select it and copy it.',
+      selectPrompt, 'promptstate');
+  });
+  if ($('topic')) $('topic').addEventListener('input', paintPrompt);
+  paintPrompt();
   restoreDraft();
   paintCheck();
   paintSaveState();
