@@ -68,6 +68,7 @@ td.num,th.num{text-align:right}
 <script src="/shared/live-room.js?v=v1.30"></script>
 <script src="/shared/teacher.js?v=v1.30"></script>
 
+<script src="/shared/oqab-sound.js?v=1"></script>
 <script>
 /* Live quiz - host page.
    Opens a room with a six-letter code, lists who joins, runs the questions and
@@ -1116,8 +1117,19 @@ td.num,th.num{text-align:right}
     screenQuestion(meta);
   }
   function screenQuestion(fresh){
+  /* ---- sound: the shared layer (oqab-sound.js). Cues only, no music. ---- */
+  function oqCue(n){ try{ if(window.OqabSound) OqabSound.play(n); }catch(e){} }
+  var __oqSndQ='', __oqSndRev='', __oqSndEnd=0, __oqSndTick=-1;
+  function oqQuestion(qid){ if(!qid||qid===__oqSndQ)return; __oqSndQ=qid; __oqSndTick=-1; oqCue('question'); }
+  function oqReveal(qid){ if(!qid||qid===__oqSndRev)return; __oqSndRev=qid; oqCue('reveal'); }
+  function oqTick(leftMs){ if(leftMs>5000||leftMs<=0)return; var s=Math.ceil(leftMs/1000); if(s===__oqSndTick)return; __oqSndTick=s; oqCue('tick'); }
+  function oqTimeUp(){ oqCue('timeup'); }
+  function oqEnd(){ if(__oqSndEnd)return; __oqSndEnd=1; oqCue('win'); }
+  try{ if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',function(){try{OqabSound.mount()}catch(e){}})} else {try{OqabSound.mount()}catch(e){}} }catch(e){}
+
     state.phase='question';
     var m=fresh||getPath(state.room,'public/meta')||{};var q=m.q;
+    oqQuestion(m.questionId);
     if(!q){return}
     /* Whatever route drew this screen - a fresh question, a resume, a repaint -
        this page is now on that question. The question's timer refuses to act on
@@ -1128,6 +1140,12 @@ td.num,th.num{text-align:right}
     app.innerHTML='<div class="panel">'+bar(counter(m))+
       '<div class="q">'+esc(q.text)+'</div><div class="bar"><div id="pb"></div></div>'+
       '<div class="opts">'+q.options.map(function(o,i){return '<div class="opt"><i style="background:'+['#f5513e','#1a8fd6','#2fb36a','#f2a900'][i]+'">'+'ABCD'[i]+'</i><span>'+esc(o)+'</span></div>';}).join('')+'</div>'+
+      /* Who has answered this question, by name. A count alone froze on this
+         screen and told the teacher nothing about who was missing; this line
+         reads the room's answers for the question on screen and marks each
+         student. The count and the marks come from the same read, so they can
+         never disagree with each other. */
+      '<div class="players" id="qroster" data-testid="qroster" style="align-items:center"></div>'+
       '<div style="margin-top:1rem"><button class="go" id="reveal">Show the answer now</button>'+
       '<button class="ghost" id="pause">'+(m.pausedAt?'Resume':'Pause')+'</button>'+
       '<button class="ghost" id="add10">+10 seconds</button>'+
@@ -1138,6 +1156,8 @@ td.num,th.num{text-align:right}
     arm(document.getElementById('add10'),addTenSeconds);
     arm(document.getElementById('pwpp'),powerPlay);
     arm(document.getElementById('pwgl'),glitchNow);
+    state.qSig=null;
+    drawAnsweredRoster(m);
     clearInterval(state.tick);
     var T=(m.limit||LIMIT_DEFAULT)*1000;
     state.tick=setInterval(function(){
@@ -1147,12 +1167,20 @@ td.num,th.num{text-align:right}
       var pb=document.getElementById('pb');if(pb)pb.style.width=Math.max(0,Math.min(100,left/T*100))+'%';
       var players=getPath(state.room,'public/players')||{};var n=Object.keys(players).length;
       var a=answeredCount(m.questionId);
+      /* The roster redraws only when the room actually changed - the answers
+         for this question or the players in it - so this costs nothing on a
+         phone between answers. The three-second read below is what refreshes
+         state.room; nothing here reads the server itself. */
+      var _sigQ=m.questionId+'|'+a+'|'+n;
+      if(state.qSig!==_sigQ){state.qSig=_sigQ;drawAnsweredRoster(m);}
       /* The answered count is gone on purpose. This page's copy of the room can
          lag a question behind, and a number on screen that says "0 of 2" while
          both students have answered is worse than no number at all. The question
          number and the roster stay; the counts that matter are on the reveal,
          which reads the room from the server. */
-      var head=document.querySelector('.panel .small');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total;
+      /* The header strip, not the first .small in the panel: that selector used
+         to miss this element entirely and now would land on the roster count. */
+      var head=document.querySelector('.panel .qbar .qmeta');if(head)head.textContent='Question '+(m.qIndex+1)+' of '+m.total;
       /* The stream can miss an answer event and then never correct itself, which
          left this line reading "0 of 2 answered" for a whole question while both
          students had answered. While a question is open, take the room from the
@@ -1306,6 +1334,7 @@ td.num,th.num{text-align:right}
   }
   function screenReveal(correct,counts,board){
     state.phase='reveal';
+    oqReveal(state.questionId);
     var m=getPath(state.room,'public/meta')||{};var q=m.q||{options:[]};
     app.innerHTML='<div class="panel">'+bar(counter(m))+
       '<div class="q">'+esc(q.text)+'</div>'+
@@ -1334,6 +1363,28 @@ td.num,th.num{text-align:right}
     return getPath(state.room,'answers/'+qid)||{};
   }
   function answeredCount(qid){return Object.keys(answersFor(qid)).length}
+  /* One chip per student for the question on screen: a tick when their answer is
+     in the room, a dot when it is not, and the count in front of them. */
+  function drawAnsweredRoster(m){
+    var el=document.getElementById('qroster');
+    if(!el||!m||!m.questionId)return;
+    var players=getPath(state.room,'public/players')||{};
+    var ans=answersFor(m.questionId)||{};
+    var dn=uniqueNames(players);
+    var pids=Object.keys(players).sort(function(a,b){
+      var ja=(getPath(state.room||{},'presence/'+a+'/joinedAt')||(players[a]&&players[a].joinedAt))||0,
+          jb=(getPath(state.room||{},'presence/'+b+'/joinedAt')||(players[b]&&players[b].joinedAt))||0;
+      if(ja!==jb)return ja-jb;
+      return a<b?-1:a>b?1:0;
+    });
+    var got=0;
+    var chips=pids.map(function(pid){
+      var has=!!ans[pid];if(has)got++;
+      var nm=dn[pid]||(players[pid]&&players[pid].name)||'?';
+      return '<span class="who" data-answered="'+(has?'1':'0')+'" style="display:inline-flex;align-items:center;gap:.35rem;padding:.2rem .6rem;border-radius:999px;font-weight:700;background:'+(has?'#1f7a4d':'#39404a')+';color:#fff">'+(has?'&#10003;':'&#183;')+' '+esc(nm)+'</span>';
+    }).join('');
+    el.innerHTML='<span class="qcount" data-testid="qroster-count" style="font-weight:700">'+got+' of '+pids.length+' answered</span>'+(chips||'<span class="small">Nobody is in the room.</span>');
+  }
   /* The correct option for a question, from the host-only key node. Written per
      question id, so it survives a resume and can never be read by a player. */
   function correctFor(qid){
@@ -1568,6 +1619,7 @@ td.num,th.num{text-align:right}
   }
   function endGame(){
     clearInterval(state.tick);
+    oqEnd();
     /* The board must be built from the room as it is on the server, and the last
        question's answers may still be on their way when the hold ends. One read
        taken then was short by the whole last question, so the final board came
