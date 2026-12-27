@@ -651,7 +651,13 @@ if(session){const g=gameById(session.gid);if(g){const done=Object.keys(session.u
   h+='<div class="oqsearch"><label class="oqsearch-l" for="oq-search">Search the sets</label><input id="oq-search" type="search" placeholder="Type a topic, e.g. verbs or Unit 7" autocomplete="off" aria-label="Search the sets"><p class="oqsearch-none" id="oq-search-none" hidden>No set matches that word. Try another one.</p></div>';
   const _ts=store.get('oq8.session.u8team1.v1',null);const _tsOk=!!(_ts&&_ts.gid==='u8team1'&&Array.isArray(_ts.teams)&&_ts.teams.length);
   const _tsLine=_tsOk?('Saved set: '+_ts.teams.length+' teams · '+(_ts.mode==='quick'?('question '+Math.min((_ts.pos||0)+1,30)+' of 30'):(Object.keys(_ts.used||{}).length+' of 30 done'))+' · '+_ts.teams.map(x=>esc(x.name)+' '+x.score).join(' · ')):'';
-  h+='<div class="grid">'
+    h+='<div class="grid">'
+   +'<div class="card"><div class="hd">Grade 4 Science \u00b7 Final Revision: Waves, Sound, GPS, Phones, Morse, Tracking \u00b7 Team game</div>'
+   +'<div class="bd"><div class="meta">30 questions \u00b7 team game \u00b7 2 to 10 teams</div>'
+   +'<div class="desc">The Grade 4 Science final revision as one game: the eight revision lessons (Waves, Properties of Water Waves, Properties of Sound Waves, GPS, Cell Phones, Morse Code, Animal Tracker, Track Bird Life). Exam-style four-option questions, with the answer and a reason under every wrong option.</div>'
+   +'<div class="btns"><a class="b-navy big" style="display:inline-block;text-decoration:none;border-radius:.4rem;padding:.6rem 1rem;color:#fff;text-align:center" href="grade4-science-revision-team.html">Open the Grade 4 Science revision game</a></div></div></div>'
+   +'</div>';
+h+='<div class="grid">'
    +'<div class="card"><div class="hd">Grade 4 English \u00b7 Vocabulary, Long a, Contractions, Sight Words \u00b7 Team game</div>'
    +'<div class="bd"><div class="meta">30 questions \u00b7 team game \u00b7 2 to 10 teams</div>'
    +'<div class="desc">One Grade 4 English week: the vocabulary words (green, grow, pretty, should, together, water), long a spelled a, ai and ay, contractions with not, and the sight words play, helps, plants and want. Simple English, four options, a reason under every wrong answer.</div>'
